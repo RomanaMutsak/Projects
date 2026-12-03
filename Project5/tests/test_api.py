@@ -125,3 +125,76 @@ class TestApi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTrainingAndDocs(unittest.TestCase):
+    """Навчання з інтерфейсу, клінічний поріг, журнал експериментів, версії моделей, документація."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from app import create_app
+        cls.tmp = tempfile.mkdtemp()
+        app = create_app(MODEL_PATH, registry_dir=os.path.join(cls.tmp, "registry"),
+                         uploads_dir=os.path.join(cls.tmp, "uploads"))
+        cls.client = app.test_client()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_options_and_preview(self):
+        opt = self.client.get("/train/options").get_json()
+        self.assertEqual({a["key"] for a in opt["algorithms"]}, {"logreg", "random_forest", "xgboost", "lightgbm"})
+        prev = self.client.get("/data/preview").get_json()
+        self.assertEqual(prev["n_rows"], 918)
+        self.assertEqual(sum(prev["target"]["counts"]["values"]), 918)
+
+    def test_train_lightgbm_reproduces_notebook(self):
+        r = self.client.post("/train", json={"algorithm": "lightgbm"})   # параметри = LightGBM (tuned)
+        self.assertEqual(r.status_code, 200)
+        res = r.get_json()
+        self.assertAlmostEqual(res["metrics"]["test"]["ROC-AUC"], 0.927, delta=0.01)
+        self.assertGreaterEqual(res["metrics"]["cv"]["Чутливість"], 0.90)   # правило вибору порогу
+        self.assertEqual({c["type"] for c in res["charts"]}, {"xy", "confusion", "bar"})
+
+    def test_early_stopping_and_validation(self):
+        r = self.client.post("/train", json={"algorithm": "xgboost", "early_stopping": True,
+                                             "params": {"n_estimators": 2000}}).get_json()
+        self.assertLess(r["best_iteration"], 2000)
+        bad = self.client.post("/train", json={"algorithm": "lightgbm", "params": {"num_leaves": 1}})
+        self.assertEqual(bad.status_code, 400)
+
+    def test_logreg_trains_but_cannot_be_activated(self):
+        r = self.client.post("/train", json={"algorithm": "logreg", "params": {"C": 1.0}}).get_json()
+        self.assertFalse(r["activatable"])
+        self.assertEqual(self.client.post("/models/activate", json={"run_id": r["run_id"]}).status_code, 400)
+
+    def test_activate_version_changes_predictions_and_back(self):
+        run = self.client.post("/train", json={"algorithm": "random_forest", "params": {"n_estimators": 100}}).get_json()
+        self.client.post("/models/activate", json={"run_id": run["run_id"]})
+        res = self.client.post("/predict/risk", json=VALID).get_json()
+        self.assertIn("Random Forest", res["model"])
+        self.assertAlmostEqual(res["explanation"]["base_value"] + sum(c["value"] for c in res["explanation"]["contributions"]),
+                               res["probability"], delta=0.01)   # SHAP працює і для нової моделі
+        self.client.post("/models/activate", json={"run_id": "default"})
+        self.assertEqual(self.client.get("/health").get_json()["version"], "default")
+
+    def test_upload_csv(self):
+        import io
+        with open(os.path.join(ROOT, "heart.csv"), "rb") as f:
+            raw = f.read()
+        ok = self.client.post("/data/upload", data={"file": (io.BytesIO(raw), "patients.csv")},
+                              content_type="multipart/form-data")
+        self.assertEqual(ok.status_code, 200)
+        bad = io.BytesIO(raw.replace(b",ASY,", b",XYZ,", 3))
+        r = self.client.post("/data/upload", data={"file": (bad, "bad.csv")}, content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 400)
+
+    def test_openapi_covers_all_routes(self):
+        spec = self.client.get("/openapi.json").get_json()
+        routes = {str(r).replace("<run_id>", "{run_id}") for r in self.client.application.url_map.iter_rules()
+                  if not str(r).startswith("/static") and str(r) != "/"}
+        self.assertEqual(routes - set(spec["paths"]), set())
+        self.assertEqual(self.client.get("/docs").status_code, 200)

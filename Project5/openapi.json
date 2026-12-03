@@ -1,0 +1,916 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Проєкт 5 · Оцінка ризику хвороби серця — REST API",
+    "version": "1.1.0",
+    "description": "ML-мікросервіс на Flask: імовірність хвороби серця, рішення скринінгу за клінічним порогом, SHAP-пояснення, what-if, навчання моделей з інтерфейсу, журнал експериментів. ⚠️ Навчальний прототип, не медичний виріб."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Оцінка ризику"
+    },
+    {
+      "name": "Модель"
+    },
+    {
+      "name": "Навчання"
+    },
+    {
+      "name": "Документація"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Стан сервісу",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "ok",
+                  "model": "LightGBM (tuned)",
+                  "version": "default"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/info": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Активна модель, поріг, клінічні метрики",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Клінічні метрики активної моделі на тесті",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Дані для графіків дашборду",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Немає даних",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Дані для дашборду відсутні"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict/risk": {
+      "post": {
+        "tags": [
+          "Оцінка ризику"
+        ],
+        "summary": "Ризик хвороби + рішення скринінгу + SHAP-пояснення",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patient"
+              },
+              "example": {
+                "Age": 63,
+                "Sex": "M",
+                "ChestPainType": "ASY",
+                "RestingBP": 150,
+                "Cholesterol": 280,
+                "FastingBS": 1,
+                "RestingECG": "ST",
+                "MaxHR": 112,
+                "ExerciseAngina": "Y",
+                "Oldpeak": 2.5,
+                "ST_Slope": "Flat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "probability": 0.9623,
+                  "risk_level": {
+                    "code": "high",
+                    "label": "Високий ризик"
+                  },
+                  "screening_positive": true,
+                  "threshold": 0.5,
+                  "explanation": {
+                    "base_value": 0.5582,
+                    "contributions": [
+                      {
+                        "feature": "ST_Slope",
+                        "value": 0.1323
+                      },
+                      {
+                        "feature": "ChestPainType",
+                        "value": 0.0727
+                      }
+                    ]
+                  },
+                  "model": "LightGBM (tuned)",
+                  "disclaimer": "Навчальний прототип, не є медичним виробом."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "Age: має бути в межах [18, 100], отримано 5"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутрішня помилка сервера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Внутрішня помилка сервера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict/whatif": {
+      "post": {
+        "tags": [
+          "Оцінка ризику"
+        ],
+        "summary": "Як зміниться ризик при зміні показників (пакетний прогноз)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patient"
+              },
+              "example": {
+                "Age": 63,
+                "Sex": "M",
+                "ChestPainType": "ASY",
+                "RestingBP": 150,
+                "Cholesterol": 280,
+                "FastingBS": 1,
+                "RestingECG": "ST",
+                "MaxHR": 112,
+                "ExerciseAngina": "Y",
+                "Oldpeak": 2.5,
+                "ST_Slope": "Flat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "..."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутрішня помилка сервера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Внутрішня помилка сервера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train/options": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Алгоритми, гіперпараметри (з межами) і доступні датасети",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/upload": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Завантажити CSV",
+        "description": "CSV з колонками Age, Sex, ChestPainType, RestingBP, Cholesterol, FastingBS, RestingECG, MaxHR, ExerciseAngina, Oldpeak, ST_Slope, HeartDisease; до 5 МБ, щонайменше 100 рядків, по 20+ записів кожного класу.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV-файл"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Файл не пройшов перевірку",
+                  "details": [
+                    "Відсутні обов'язкові колонки: [...]"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Файл завеликий",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Файл завеликий (максимум 5 МБ)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/preview": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Попередній перегляд датасету",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "builtin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Датасет не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Датасет ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Навчити модель",
+        "description": "Алгоритми: logreg, random_forest, xgboost, lightgbm. Гіперпараметри перевіряються за межами з /train/options.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainRequest"
+              },
+              "example": {
+                "dataset_id": "builtin",
+                "algorithm": "lightgbm",
+                "params": {
+                  "n_estimators": 200,
+                  "learning_rate": 0.02,
+                  "num_leaves": 7,
+                  "min_child_samples": 10,
+                  "subsample": 0.7
+                },
+                "early_stopping": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainResult"
+                },
+                "example": {
+                  "run_id": "20261203-141022-c3d4",
+                  "algorithm_label": "LightGBM",
+                  "threshold": 0.5,
+                  "metrics": {
+                    "train": {
+                      "ROC-AUC": 0.97
+                    },
+                    "cv": {
+                      "ROC-AUC": 0.935
+                    },
+                    "test": {
+                      "ROC-AUC": 0.927,
+                      "Чутливість": 0.922,
+                      "Специфічність": 0.841
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "max_depth: має бути в межах [1, 12], отримано 99"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутрішня помилка сервера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Внутрішня помилка сервера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Журнал експериментів (усі запуски) і активна версія моделі",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/{run_id}": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Деталі запуску: параметри, метрики train/CV/тест, графіки",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Запуск ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/activate": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Зробити версію моделі активною",
+        "description": "run_id = id запуску або \"default\" (модель з ноутбука). Працює для всіх воркерів gunicorn (стан у models/registry/active.json).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "run_id"
+                ],
+                "properties": {
+                  "run_id": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "run_id": "default"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "activated",
+                  "run_id": "default"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Очікується {\"run_id\": \"...\"}"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Версію моделі ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": [
+          "Документація"
+        ],
+        "summary": "Специфікація OpenAPI 3",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "tags": [
+          "Документація"
+        ],
+        "summary": "Swagger UI",
+        "responses": {
+          "200": {
+            "description": "HTML-сторінка"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TrainRequest": {
+        "type": "object",
+        "required": [
+          "algorithm"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "default": "builtin",
+            "description": "builtin або id завантаженого CSV"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "early_stopping": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TrainResult": {
+        "type": "object",
+        "description": "Запис журналу експериментів + графіки",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "algorithm_label": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "early_stopping": {
+            "type": "boolean"
+          },
+          "best_iteration": {
+            "type": "integer",
+            "nullable": true
+          },
+          "dataset": {
+            "type": "object"
+          },
+          "split": {
+            "type": "object"
+          },
+          "metrics": {
+            "type": "object",
+            "properties": {
+              "train": {
+                "type": "object"
+              },
+              "cv": {
+                "type": "object"
+              },
+              "test": {
+                "type": "object"
+              }
+            }
+          },
+          "duration_s": {
+            "type": "number"
+          },
+          "charts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "n_rows": {
+            "type": "integer"
+          },
+          "n_cols": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "head": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Patient": {
+        "type": "object",
+        "required": [
+          "Age",
+          "Sex",
+          "ChestPainType",
+          "RestingBP",
+          "FastingBS",
+          "RestingECG",
+          "MaxHR",
+          "ExerciseAngina",
+          "Oldpeak",
+          "ST_Slope"
+        ],
+        "properties": {
+          "Age": {
+            "type": "integer",
+            "minimum": 18,
+            "maximum": 100
+          },
+          "Sex": {
+            "type": "string",
+            "enum": [
+              "M",
+              "F"
+            ],
+            "description": "також male/female"
+          },
+          "ChestPainType": {
+            "type": "string",
+            "enum": [
+              "ASY",
+              "NAP",
+              "ATA",
+              "TA"
+            ]
+          },
+          "RestingBP": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 250
+          },
+          "Cholesterol": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 80,
+            "maximum": 700,
+            "description": "null або 0 = не виміряно"
+          },
+          "FastingBS": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "RestingECG": {
+            "type": "string",
+            "enum": [
+              "Normal",
+              "ST",
+              "LVH"
+            ]
+          },
+          "MaxHR": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 230
+          },
+          "ExerciseAngina": {
+            "type": "string",
+            "enum": [
+              "Y",
+              "N"
+            ]
+          },
+          "Oldpeak": {
+            "type": "number",
+            "minimum": -3,
+            "maximum": 7
+          },
+          "ST_Slope": {
+            "type": "string",
+            "enum": [
+              "Up",
+              "Flat",
+              "Down"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

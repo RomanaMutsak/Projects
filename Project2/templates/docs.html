@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API · Swagger</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/swagger/swagger-ui.css') }}">
+  <style>
+    body { margin: 0; background: #fafafa; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .back { display: block; max-width: 1460px; margin: 0 auto; padding: 14px 20px 0; font-size: 14px; }
+    .back a { color: #2a78d6; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="back"><a href="/">← Повернутися до дашборду</a></div>
+  <div id="swagger"></div>
+  <script src="{{ url_for('static', filename='vendor/swagger/swagger-ui-bundle.js') }}"></script>
+  <script>
+    window.ui = SwaggerUIBundle({ url: "/openapi.json", dom_id: "#swagger", deepLinking: true, tryItOutEnabled: true,
+                                  defaultModelsExpandDepth: 0, docExpansion: "list" });
+  </script>
+</body>
+</html>

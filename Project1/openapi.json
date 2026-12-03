@@ -1,0 +1,943 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Проєкт 1 · Оцінка вартості нерухомості — REST API",
+    "version": "1.1.0",
+    "description": "ML-мікросервіс на Flask: прогноз ціни будинку з 80% інтервалом, аналіз «що, якщо», навчання моделей з інтерфейсу, журнал експериментів і версії моделей."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Прогноз"
+    },
+    {
+      "name": "Модель"
+    },
+    {
+      "name": "Навчання"
+    },
+    {
+      "name": "Документація"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Стан сервісу",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "ok",
+                  "model": "Ensemble XGB+LGBM",
+                  "version": "default"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/info": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Активна модель, дата навчання, метрики на тесті",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Метрики активної моделі та множники інтервалу",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Дані для графіків дашборду (EDA, порівняння моделей)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Немає даних",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Дані для дашборду відсутні"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict/price": {
+      "post": {
+        "tags": [
+          "Прогноз"
+        ],
+        "summary": "Прогноз ціни + 80% інтервал",
+        "description": "Модель: ансамбль XGBoost + LightGBM (або активна версія з реєстру).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/House"
+              },
+              "example": {
+                "area": 7420,
+                "bedrooms": 4,
+                "bathrooms": 2,
+                "stories": 3,
+                "parking": 2,
+                "mainroad": "yes",
+                "guestroom": "no",
+                "basement": "no",
+                "hotwaterheating": "no",
+                "airconditioning": "yes",
+                "prefarea": "yes",
+                "furnishingstatus": "furnished"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricePrediction"
+                },
+                "example": {
+                  "predicted_price": 10628003,
+                  "price_range": {
+                    "min": 8449620,
+                    "max": 13439602,
+                    "level": 0.8
+                  },
+                  "model": "Ensemble XGB+LGBM"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "area: має бути в межах [100, 100000], отримано -5"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутрішня помилка сервера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Внутрішня помилка сервера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/predict/sensitivity": {
+      "post": {
+        "tags": [
+          "Прогноз"
+        ],
+        "summary": "Аналіз «що, якщо»",
+        "description": "Пакетний прогноз: крива ціни від площі, кімнат, санвузлів, поверхів, паркінгу, ефект кожної опції.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/House"
+              },
+              "example": {
+                "area": 7420,
+                "bedrooms": 4,
+                "bathrooms": 2,
+                "stories": 3,
+                "parking": 2,
+                "mainroad": "yes",
+                "guestroom": "no",
+                "basement": "no",
+                "hotwaterheating": "no",
+                "airconditioning": "yes",
+                "prefarea": "yes",
+                "furnishingstatus": "furnished"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "..."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутрішня помилка сервера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Внутрішня помилка сервера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train/options": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Алгоритми, гіперпараметри (з межами) і доступні датасети",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/upload": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Завантажити CSV",
+        "description": "CSV з колонками area, bedrooms, bathrooms, stories, parking, mainroad, guestroom, basement, hotwaterheating, airconditioning, prefarea, furnishingstatus, price; до 5 МБ, щонайменше 60 рядків.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV-файл"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Файл не пройшов перевірку",
+                  "details": [
+                    "Відсутні обов'язкові колонки: [...]"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Файл завеликий",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Файл завеликий (максимум 5 МБ)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/preview": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Попередній перегляд датасету",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "builtin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Датасет не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Датасет ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Навчити модель",
+        "description": "Алгоритми: ridge, random_forest, xgboost, lightgbm, ensemble. Гіперпараметри перевіряються за межами з /train/options.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainRequest"
+              },
+              "example": {
+                "dataset_id": "builtin",
+                "algorithm": "lightgbm",
+                "params": {
+                  "n_estimators": 400,
+                  "learning_rate": 0.03,
+                  "num_leaves": 15,
+                  "min_child_samples": 15,
+                  "subsample": 0.8
+                },
+                "early_stopping": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainResult"
+                },
+                "example": {
+                  "run_id": "20261203-140512-a1b2",
+                  "algorithm_label": "LightGBM + рання зупинка",
+                  "best_iteration": 95,
+                  "metrics": {
+                    "train": {
+                      "RMSE": 958000,
+                      "R2": 0.76,
+                      "MAPE, %": 15.9
+                    },
+                    "cv": {
+                      "RMSE": 1080967,
+                      "R2": 0.61
+                    },
+                    "test": {
+                      "RMSE": 1443453,
+                      "R2": 0.59,
+                      "MAPE, %": 21.2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "max_depth: має бути в межах [1, 12], отримано 99"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутрішня помилка сервера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Внутрішня помилка сервера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Журнал експериментів (усі запуски) і активна версія моделі",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/{run_id}": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Деталі запуску: параметри, метрики train/CV/тест, графіки",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Запуск ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/activate": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Зробити версію моделі активною",
+        "description": "run_id = id запуску або \"default\" (модель з ноутбука). Працює для всіх воркерів gunicorn (стан у models/registry/active.json).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "run_id"
+                ],
+                "properties": {
+                  "run_id": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "run_id": "default"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "activated",
+                  "run_id": "default"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Очікується {\"run_id\": \"...\"}"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Версію моделі ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": [
+          "Документація"
+        ],
+        "summary": "Специфікація OpenAPI 3",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "tags": [
+          "Документація"
+        ],
+        "summary": "Swagger UI",
+        "responses": {
+          "200": {
+            "description": "HTML-сторінка"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TrainRequest": {
+        "type": "object",
+        "required": [
+          "algorithm"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "default": "builtin",
+            "description": "builtin або id завантаженого CSV"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "early_stopping": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TrainResult": {
+        "type": "object",
+        "description": "Запис журналу експериментів + графіки",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "algorithm_label": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "early_stopping": {
+            "type": "boolean"
+          },
+          "best_iteration": {
+            "type": "integer",
+            "nullable": true
+          },
+          "dataset": {
+            "type": "object"
+          },
+          "split": {
+            "type": "object"
+          },
+          "metrics": {
+            "type": "object",
+            "properties": {
+              "train": {
+                "type": "object"
+              },
+              "cv": {
+                "type": "object"
+              },
+              "test": {
+                "type": "object"
+              }
+            }
+          },
+          "duration_s": {
+            "type": "number"
+          },
+          "charts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "n_rows": {
+            "type": "integer"
+          },
+          "n_cols": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "head": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "House": {
+        "type": "object",
+        "required": [
+          "area",
+          "bedrooms",
+          "bathrooms",
+          "stories",
+          "parking",
+          "mainroad",
+          "guestroom",
+          "basement",
+          "hotwaterheating",
+          "airconditioning",
+          "prefarea",
+          "furnishingstatus"
+        ],
+        "properties": {
+          "area": {
+            "type": "number",
+            "minimum": 100,
+            "maximum": 100000,
+            "description": "Площа, кв. футів"
+          },
+          "bedrooms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "bathrooms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "stories": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "parking": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "mainroad": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "description": "також приймаються true/false, 1/0"
+          },
+          "guestroom": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "description": "також приймаються true/false, 1/0"
+          },
+          "basement": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "description": "також приймаються true/false, 1/0"
+          },
+          "hotwaterheating": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "description": "також приймаються true/false, 1/0"
+          },
+          "airconditioning": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "description": "також приймаються true/false, 1/0"
+          },
+          "prefarea": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "description": "також приймаються true/false, 1/0"
+          },
+          "furnishingstatus": {
+            "type": "string",
+            "enum": [
+              "furnished",
+              "semi-furnished",
+              "unfurnished"
+            ]
+          }
+        }
+      },
+      "PricePrediction": {
+        "type": "object",
+        "properties": {
+          "predicted_price": {
+            "type": "integer"
+          },
+          "price_range": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "integer"
+              },
+              "max": {
+                "type": "integer"
+              },
+              "level": {
+                "type": "number"
+              }
+            }
+          },
+          "model": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

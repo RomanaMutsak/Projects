@@ -37,13 +37,13 @@ def us_holidays(years):
 
 
 # ---------------------------------------------------------------- Prophet
-def fit_prophet(daily_total: pd.DataFrame):
+def fit_prophet(daily_total: pd.DataFrame, changepoint_prior_scale: float = 0.05):
     """daily_total: колонки ds, y — сумарні продажі мережі за день."""
     logging.getLogger("cmdstanpy").setLevel(logging.WARNING)
     warnings.filterwarnings("ignore")
     from prophet import Prophet
     m = Prophet(yearly_seasonality=True, weekly_seasonality=True, daily_seasonality=False,
-                changepoint_prior_scale=0.05, seasonality_mode="multiplicative")
+                changepoint_prior_scale=changepoint_prior_scale, seasonality_mode="multiplicative")
     m.add_country_holidays(country_name="US")
     m.fit(daily_total)
     return m
@@ -121,5 +121,6 @@ def forecast_series(booster, history: pd.DataFrame, prophet_daily: pd.DataFrame,
     fut["sales"] = np.nan
     full = build_features(pd.concat([hist, fut], ignore_index=True), prophet_daily, shares)
     full = full[full.date.isin(future_dates)].copy()
-    full["forecast"] = np.clip(booster.predict(full[FEATURES]), 0, None)
+    # набір ознак беремо з самої моделі: гібрид використовує prophet_base, «LightGBM без Prophet» — ні
+    full["forecast"] = np.clip(booster.predict(full[booster.feature_name()]), 0, None)
     return full[["date", "store", "item", "forecast", "prophet_base"]]

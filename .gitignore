@@ -1,3 +1,4 @@
+# віртуальні середовища та кеш Python
 .venv/
 venv/
 env/
@@ -5,9 +6,16 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ipynb_checkpoints/
+
+# службові файли в корені, які не належать до проєктів
 /*.zip
 /*.docx
 /program.pdf
 /report.txt
 /submission.csv
-Project2/data/new_sales.csv
+
+# дані, що з'являються під час роботи сервісів (журнал експериментів, версії моделей,
+# завантажені CSV, додані продажі) — створюються локально або у Docker volume
+*/models/registry/
+*/data/uploads/
+*/data/new_sales.csv

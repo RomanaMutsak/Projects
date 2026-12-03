@@ -1,11 +1,12 @@
-# Мінімальне середовище для Docker-образу API.
-# Версії збігаються з тими, на яких навчено модель (див. library_versions у ноутбуці).
-pandas==3.0.5
-numpy==2.5.3
-scikit-learn==1.9.1
+# Мінімальне середовище для Docker-образу API та навчання з інтерфейсу.
+# Версії збігаються з тими, на яких навчено модель (library_versions у models/disease_model.pkl).
+# Повністю зафіксоване дерево залежностей — у requirements-api.lock (використовується в Docker і CI).
+pandas==2.3.3
+numpy==2.2.6
+scikit-learn==1.8.0
 xgboost==3.4.1
-lightgbm==4.7.0
-shap==0.54.1
+lightgbm==4.6.0
+shap==0.53.0
 joblib>=1.3
 flask>=3.0
 gunicorn>=21.2

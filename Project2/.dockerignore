@@ -5,11 +5,13 @@ __pycache__
 *.pyc
 .pytest_cache
 .ipynb_checkpoints
-data/
+data/new_sales.csv
+data/uploads/
+models/registry/
 tests/
 screenshots/
 *.ipynb
-retrain.py
+*.pdf
 requirements.txt
 README.md
 requests.http

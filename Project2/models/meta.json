@@ -1,6 +1,6 @@
 {
   "model_name": "Гібрид Prophet + LightGBM",
-  "trained_at": "2026-11-23T15:10:09",
+  "trained_at": "2026-12-03T14:16:07",
   "train_period": [
     "2013-01-01",
     "2017-12-31"
