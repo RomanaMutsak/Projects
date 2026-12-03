@@ -14,6 +14,19 @@ POST /data/append        додати нові фактичні продажі -
                          ({"rows": [...]} або демо {"simulate_days": 7})
 POST /data/reset         видалити додані продажі, повернутися до вихідних даних
 POST /model/reload       перечитати модель з диска (після retrain.py)
+GET  /metrics            метрики активної моделі
+
+Навчання з інтерфейсу (див. training.py):
+GET  /train/options      алгоритми, гіперпараметри, дані
+POST /data/upload        CSV нових продажів (multipart, поле file) -> перевірка + перегляд -> {"upload_id"}
+GET  /data/preview       огляд даних для навчання (train.csv + додані продажі)
+POST /train              запустити навчання (фонове завдання) -> {"job_id"}
+GET  /train/jobs/<id>    стан завдання та результат
+GET  /models             журнал експериментів і активна версія
+GET  /models/<run_id>    деталі запуску
+POST /models/activate    {"run_id": "..."} або {"run_id": "default"}
+
+Документація API: GET /docs (Swagger UI), GET /openapi.json
 """
 import json
 import logging
@@ -27,6 +40,7 @@ import pandas as pd
 from flask import Flask, jsonify, render_template, request
 
 from pipeline import HORIZON, forecast_series
+from training import ALGORITHMS, METRIC_INFO, Trainer, parse_params, preview, validate_sales_csv
 
 MODELS_DIR = Path(os.getenv("MODELS_DIR", "models"))
 NEW_SALES_PATH = Path(os.getenv("NEW_SALES_PATH", "data/new_sales.csv"))
@@ -44,22 +58,25 @@ class ForecastService:
         self.lock = threading.Lock()
         self.load()
 
-    def load(self):
-        d = self.models_dir
+    def load(self, model_dir=None):
+        """model_dir — каталог версії моделі (models/ або models/registry/<run_id>/);
+        історія продажів і дані дашборду завжди беруться з models/."""
+        d = Path(model_dir) if model_dir else self.models_dir
+        self.model_dir = d
         if not (d / "lgbm_model.txt").exists():
             raise FileNotFoundError(f"Модель не знайдено в {d}. Спочатку запустіть ноутбук demand_forecasting.ipynb.")
         self.meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
         self.booster = lgb.Booster(model_file=str(d / "lgbm_model.txt"))
         self.prophet = pd.read_csv(d / "prophet_daily.csv", parse_dates=["ds"])[["ds", "yhat"]]
         self.shares = pd.read_csv(d / "shares.csv")
-        hist = pd.read_csv(d / "history_tail.csv.gz", parse_dates=["date"])
+        hist = pd.read_csv(self.models_dir / "history_tail.csv.gz", parse_dates=["date"])
         if self.new_sales_path.exists():
             new = pd.read_csv(self.new_sales_path, parse_dates=["date"])
             hist = pd.concat([hist, new[new.date > hist.date.max()]], ignore_index=True)
         self.history = hist.sort_values(["date", "store", "item"]).reset_index(drop=True)
         self.stores = sorted(self.history.store.unique().tolist())
         self.items = sorted(self.history.item.unique().tolist())
-        dash = d / "dashboard_data.json"
+        dash = self.models_dir / "dashboard_data.json"
         self.dashboard = json.loads(dash.read_text(encoding="utf-8")) if dash.exists() else None
         self._recompute()
         log.info("Модель %s завантажено; останній день даних %s", self.meta["model_name"], self.last_date.date())
@@ -138,6 +155,9 @@ class ForecastService:
                 "forecast_start": str((self.last_date + pd.Timedelta(days=1)).date()),
                 "appended_total": self.appended_days()}
 
+    def append_frame(self, df):
+        return self.append(df.assign(date=df.date.dt.strftime("%Y-%m-%d")).to_dict("records"))
+
     def simulate_rows(self, days, seed=None):
         """Демо: «фактичні» продажі на наступні days днів = поточний прогноз + пуассонівський шум."""
         rng = np.random.default_rng(seed)
@@ -155,7 +175,7 @@ class ForecastService:
         with self.lock:
             if self.new_sales_path.exists():
                 self.new_sales_path.unlink()
-            self.load()
+            self.load(self.model_dir)
 
 
 def _parse_target(value, allowed, name):
@@ -172,11 +192,37 @@ def _parse_target(value, allowed, name):
     return v, None
 
 
-def create_app(models_dir=None, new_sales_path=None):
+def create_app(models_dir=None, new_sales_path=None, registry_dir=None, uploads_dir=None):
     app = Flask(__name__)
     app.json.ensure_ascii = False
-    svc = ForecastService(models_dir or MODELS_DIR, new_sales_path or NEW_SALES_PATH)
+    app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024   # CSV нових продажів до 20 МБ
+    models_dir = Path(models_dir or MODELS_DIR)
+    new_sales_path = Path(new_sales_path or NEW_SALES_PATH)
+    svc = ForecastService(models_dir, new_sales_path)
     app.config["service"] = svc
+    base_dir = Path(__file__).resolve().parent
+    trainer = Trainer(base_dir, models_dir, new_sales_path,
+                      registry_dir or os.getenv("REGISTRY_DIR"), uploads_dir or os.getenv("UPLOADS_DIR"))
+    state = {"mtime": None, "run_id": "default"}
+
+    def sync_active():
+        """Активна версія моделі зберігається у models/registry/active.json."""
+        mtime = trainer.active_mtime()
+        if state["mtime"] == mtime:
+            return
+        run_id = trainer.active_id()
+        try:
+            model_dir = None if run_id == "default" else trainer.run_dir(run_id)
+        except (FileNotFoundError, ValueError):
+            log.warning("Активну версію %s не знайдено, використовується модель з ноутбука", run_id)
+            model_dir, run_id = None, "default"
+        if run_id != state["run_id"]:
+            with svc.lock:
+                svc.load(model_dir)
+        state.update(mtime=mtime, run_id=run_id)
+
+    sync_active()
+    app.before_request(sync_active)
 
     @app.get("/")
     def index():
@@ -184,14 +230,20 @@ def create_app(models_dir=None, new_sales_path=None):
 
     @app.get("/health")
     def health():
-        return jsonify({"status": "ok", "model": svc.meta["model_name"], "last_date": str(svc.last_date.date()),
-                        "appended_days": svc.appended_days()})
+        return jsonify({"status": "ok", "model": svc.meta["model_name"], "version": state["run_id"],
+                        "last_date": str(svc.last_date.date()), "appended_days": svc.appended_days()})
+
+    @app.get("/metrics")
+    def metrics_view():
+        m = svc.meta
+        return jsonify({"model": m["model_name"], "version": state["run_id"], "metrics_test": m["metrics_test"],
+                        "metrics_test_chain": m["metrics_test_chain"], "intervals": m["intervals"]})
 
     @app.get("/model/info")
     def model_info():
         m = svc.meta
         return jsonify({
-            "model": m["model_name"], "trained_at": m["trained_at"], "train_period": m["train_period"],
+            "model": m["model_name"], "version": state["run_id"], "trained_at": m["trained_at"], "train_period": m["train_period"],
             "data_last_date": str(svc.last_date.date()), "horizon_max": HORIZON,
             "metrics_test": m["metrics_test"], "metrics_test_chain": m["metrics_test_chain"],
             "intervals": m["intervals"], "stores": svc.stores, "items": [svc.items[0], svc.items[-1]],
@@ -226,6 +278,14 @@ def create_app(models_dir=None, new_sales_path=None):
     @app.post("/data/append")
     def append():
         data = request.get_json(silent=True)
+        if isinstance(data, dict) and "upload_id" in data:
+            try:
+                frame, _ = trainer.load_upload(data["upload_id"])
+                result = svc.append_frame(frame)
+            except (FileNotFoundError, ValueError, TypeError) as e:
+                return jsonify({"error": "Невалідні дані", "details": [str(e)]}), 400
+            log.info("Додано %s рядків з CSV, прогноз оновлено з %s", result["added_rows"], result["forecast_start"])
+            return jsonify(result)
         if isinstance(data, dict) and "simulate_days" in data:
             n = data["simulate_days"]
             if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 31:
@@ -252,8 +312,127 @@ def create_app(models_dir=None, new_sales_path=None):
     @app.post("/model/reload")
     def reload():
         with svc.lock:
-            svc.load()
+            svc.load(svc.model_dir)
         return jsonify({"status": "reloaded", "model": svc.meta["model_name"], "trained_at": svc.meta["trained_at"]})
+
+    # ---------------------------------------------------------------- навчання з інтерфейсу
+    @app.errorhandler(413)
+    def too_large(_):
+        return jsonify({"error": "Файл завеликий (максимум 20 МБ)"}), 413
+
+    @app.get("/train/options")
+    def train_options():
+        return jsonify({
+            "task": "timeseries",
+            "algorithms": [{"key": k, **v} for k, v in ALGORITHMS.items()],
+            "default_algorithm": "hybrid_lgbm",
+            "datasets": [{"id": "builtin", "name": "train.csv + додані продажі"}],
+            "metrics": METRIC_INFO, "primary_metric": "SMAPE, %", "cv_label": "CV (walk-forward)",
+            "early_stopping_label": "Рання зупинка (early stopping: останні 92 дні train як валідація за часом, 50 раундів без покращення)",
+            "upload": {"mode": "append", "required_columns": ["date", "store", "item", "sales"], "max_mb": 20,
+                       "hint": f"CSV нових фактичних продажів: <code>date, store, item, sales</code>; дні поспіль після "
+                               f"{svc.last_date.date()}, усі {len(svc.stores) * len(svc.items)} рядів за кожен день · до 20 МБ"},
+            "validation": "hold-out за часом (останні 92 дні) + за бажанням 1–3 фолди walk-forward по 92 дні; "
+                          "навчання триває 1–3 хв у фоновому режимі",
+        })
+
+    @app.get("/data/preview")
+    def data_preview():
+        try:
+            df = trainer.load_data()
+        except FileNotFoundError as e:
+            return jsonify({"error": str(e)}), 404
+        return jsonify(preview(df, trainer.dataset_name(df), "builtin"))
+
+    @app.post("/data/upload")
+    def data_upload():
+        f = request.files.get("file")
+        if f is None or not f.filename:
+            return jsonify({"error": "Очікується файл CSV у полі file (multipart/form-data)"}), 400
+        if not f.filename.lower().endswith(".csv"):
+            return jsonify({"error": "Підтримується лише формат CSV"}), 400
+        df, errors, warnings = validate_sales_csv(f.read(), svc.last_date, len(svc.stores), len(svc.items))
+        if errors:
+            return jsonify({"error": "Файл не пройшов перевірку", "details": errors}), 400
+        upload_id = trainer.save_upload(df)
+        warnings = list(warnings) + [f"Нові дні: {df.date.min().date()} — {df.date.max().date()}. "
+                                     "Натисніть «Додати до історії», щоб оновити прогноз."]
+        return jsonify(preview(df, f.filename, "upload", warnings, upload_id))
+
+    @app.post("/train")
+    def train():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({"error": "Тіло запиту має бути JSON-об'єктом"}), 400
+        algo = data.get("algorithm")
+        params, errors = parse_params(algo, data.get("params"))
+        es = data.get("early_stopping", False)
+        if not isinstance(es, bool):
+            errors.append("early_stopping: очікується true/false")
+        if errors:
+            return jsonify({"error": "Невалідний запит", "details": errors}), 400
+        try:
+            job_id = trainer.start(algo, params, es)
+        except RuntimeError as e:
+            return jsonify({"error": str(e)}), 409
+        log.info("Запущено навчання %s (%s)", job_id, algo)
+        return jsonify({"job_id": job_id, "status": "running"}), 202
+
+    @app.get("/train/jobs/<job_id>")
+    def train_job(job_id):
+        j = trainer.job(job_id)
+        if j is None:
+            return jsonify({"error": f"Завдання {job_id} не знайдено"}), 404
+        return jsonify(j)
+
+    @app.get("/models")
+    def models():
+        d = json.loads((models_dir / "meta.json").read_text(encoding="utf-8"))
+        return jsonify({
+            "active": state["run_id"],
+            "default": {"run_id": "default", "name": d["model_name"] + " (ноутбук)", "metrics_test": d["metrics_test"],
+                        "dataset": "train.csv (2013–2017)", "trained_at": d["trained_at"]},
+            "runs": trainer.runs(),
+        })
+
+    @app.get("/models/<run_id>")
+    def model_detail(run_id):
+        rec = trainer.run(run_id)
+        if rec is None:
+            return jsonify({"error": f"Запуск {run_id} не знайдено"}), 404
+        try:
+            charts = json.loads((trainer.run_dir(run_id) / "meta.json").read_text(encoding="utf-8")).get("charts", [])
+        except (FileNotFoundError, ValueError):
+            charts = []
+        return jsonify(trainer.decorate(rec, charts))
+
+    @app.post("/models/activate")
+    def activate():
+        data = request.get_json(silent=True)
+        run_id = data.get("run_id") if isinstance(data, dict) else None
+        if not isinstance(run_id, str) or not run_id:
+            return jsonify({"error": "Очікується {\"run_id\": \"...\"} або {\"run_id\": \"default\"}"}), 400
+        if run_id != "default":
+            try:
+                meta = json.loads((trainer.run_dir(run_id) / "meta.json").read_text(encoding="utf-8"))
+            except (FileNotFoundError, ValueError) as e:
+                return jsonify({"error": str(e)}), 404
+            if not meta.get("activatable"):
+                return jsonify({"error": "Цю модель не можна активувати",
+                                "details": [ALGORITHMS[meta["algorithm"]]["note"]]}), 400
+        trainer.set_active(run_id)
+        state["mtime"] = None
+        sync_active()
+        log.info("Активовано версію моделі %s", run_id)
+        return jsonify({"status": "activated", "run_id": run_id, "model": svc.meta["model_name"]})
+
+    @app.get("/openapi.json")
+    def openapi():
+        return app.response_class((base_dir / "openapi.json").read_text(encoding="utf-8"), mimetype="application/json")
+
+    @app.get("/docs")
+    def docs():
+        return render_template("docs.html")
 
     return app
 

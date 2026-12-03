@@ -1,0 +1,981 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Проєкт 2 · Прогнозування попиту в рітейлі — REST API",
+    "version": "1.1.0",
+    "description": "ML-мікросервіс на Flask: прогноз продажів на 1–92 дні для товару, магазину або мережі (гібрид Prophet + LightGBM), автоматичне оновлення прогнозу при надходженні нових продажів, навчання моделей з інтерфейсу (фонові завдання), журнал експериментів і версії моделей."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Прогноз"
+    },
+    {
+      "name": "Дані"
+    },
+    {
+      "name": "Модель"
+    },
+    {
+      "name": "Навчання"
+    },
+    {
+      "name": "Документація"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Стан сервісу",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "ok",
+                  "model": "Гібрид Prophet + LightGBM",
+                  "version": "default",
+                  "last_date": "2017-12-31",
+                  "appended_days": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/info": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Активна модель, період навчання, метрики, інтервали",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Метрики активної моделі (ряд і мережа) та множники інтервалів",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Дані для графіків дашборду",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Немає даних",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Дані для дашборду відсутні"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/model/reload": {
+      "post": {
+        "tags": [
+          "Модель"
+        ],
+        "summary": "Перечитати модель з диска (після retrain.py)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/forecast": {
+      "post": {
+        "tags": [
+          "Прогноз"
+        ],
+        "summary": "Прогноз продажів на 1–92 дні з інтервалом 80%",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "store": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "all"
+                        ]
+                      }
+                    ],
+                    "default": "all"
+                  },
+                  "item": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "all"
+                        ]
+                      }
+                    ],
+                    "default": "all"
+                  },
+                  "horizon": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 92,
+                    "default": 30
+                  }
+                }
+              },
+              "example": {
+                "store": 1,
+                "item": 1,
+                "horizon": 14
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "selection": {
+                    "store": 1,
+                    "item": 1
+                  },
+                  "horizon": 14,
+                  "start": "2018-01-01",
+                  "end": "2018-01-14",
+                  "dates": [
+                    "2018-01-01",
+                    "…"
+                  ],
+                  "forecast": [
+                    11.7,
+                    "…"
+                  ],
+                  "low": [
+                    9.5,
+                    "…"
+                  ],
+                  "high": [
+                    13.9,
+                    "…"
+                  ],
+                  "total": 218,
+                  "total_low": 178,
+                  "total_high": 260,
+                  "last_year": {
+                    "total": 215
+                  },
+                  "interval": {
+                    "level": 0.8,
+                    "aggregation": "item"
+                  },
+                  "model": "Гібрид Prophet + LightGBM"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "store: допустимі значення 1–10 або \"all\", отримано 42",
+                    "horizon: ціле число від 1 до 92, отримано 400"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Внутрішня помилка сервера",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Внутрішня помилка сервера"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/append": {
+      "post": {
+        "tags": [
+          "Дані"
+        ],
+        "summary": "Додати нові фактичні продажі — прогноз оновлюється автоматично",
+        "description": "Три варіанти тіла: {\"rows\": [...]} — рядки продажів; {\"upload_id\": ...} — CSV, раніше перевірений через /data/upload; {\"simulate_days\": 1–31, \"seed\": int} — демо-дані з поточного прогнозу. За кожен день потрібні всі 500 рядів, дні йдуть поспіль після останньої дати.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "date",
+                        "store",
+                        "item",
+                        "sales"
+                      ],
+                      "properties": {
+                        "date": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "store": {
+                          "type": "integer"
+                        },
+                        "item": {
+                          "type": "integer"
+                        },
+                        "sales": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  },
+                  "upload_id": {
+                    "type": "string"
+                  },
+                  "simulate_days": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 31
+                  },
+                  "seed": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "example": {
+                "simulate_days": 7,
+                "seed": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "added_rows": 3500,
+                  "added_days": 7,
+                  "last_date": "2018-01-07",
+                  "forecast_start": "2018-01-08",
+                  "appended_total": 7
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідні дані",
+                  "details": [
+                    "Дати мають бути після останнього дня даних (2017-12-31)"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/reset": {
+      "post": {
+        "tags": [
+          "Дані"
+        ],
+        "summary": "Видалити додані продажі (повернути вихідні дані)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "reset",
+                  "last_date": "2017-12-31"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train/options": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Алгоритми, гіперпараметри (з межами) і доступні датасети",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/upload": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Завантажити CSV нових продажів → перевірка + попередній перегляд",
+        "description": "CSV нових продажів: date, store, item, sales; дні поспіль після останньої дати, усі 500 рядів за кожен день; до 20 МБ. Повертає upload_id для POST /data/append.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "CSV-файл"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Файл не пройшов перевірку",
+                  "details": [
+                    "Відсутні обов'язкові колонки: [...]"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Файл завеликий",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Файл завеликий (максимум 5 МБ)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/preview": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Попередній перегляд датасету",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "builtin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Датасет не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Датасет ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Навчити модель",
+        "description": "Алгоритми: hybrid_lgbm, lgbm, hybrid_xgb, prophet. Гіперпараметри перевіряються за межами з /train/options.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainRequest"
+              },
+              "example": {
+                "algorithm": "hybrid_lgbm",
+                "params": {
+                  "n_estimators": 600,
+                  "learning_rate": 0.05,
+                  "num_leaves": 63,
+                  "min_child_samples": 50,
+                  "cv_folds": 0
+                },
+                "early_stopping": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Навчання запущено у фоні",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "job_id": "a1b2c3d4e5",
+                  "status": "running"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Невалідний запит",
+                  "details": [
+                    "num_leaves: має бути в межах [4, 512], отримано 1"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Інше навчання ще триває",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Інше навчання ще триває — дочекайтеся його завершення"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Журнал експериментів (усі запуски) і активна версія моделі",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/{run_id}": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Деталі запуску: параметри, метрики train/CV/тест, графіки",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Запуск ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/activate": {
+      "post": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Зробити версію моделі активною",
+        "description": "run_id = id запуску або \"default\" (модель з ноутбука). Працює для всіх воркерів gunicorn (стан у models/registry/active.json).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "run_id"
+                ],
+                "properties": {
+                  "run_id": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "run_id": "default"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": "activated",
+                  "run_id": "default"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Невалідний запит",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Очікується {\"run_id\": \"...\"}"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Версію моделі ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/train/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "Навчання"
+        ],
+        "summary": "Стан фонового завдання навчання",
+        "description": "status: running | done | error; stage — поточний етап; result — те саме, що /models/{run_id}.",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "job_id": "a1b2c3d4e5",
+                  "status": "running",
+                  "stage": "Hold-out (останні 92 дні): навчання моделі на 681 000 рядках",
+                  "elapsed_s": 41.2
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Не знайдено",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Завдання ... не знайдено"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": [
+          "Документація"
+        ],
+        "summary": "Специфікація OpenAPI 3",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "tags": [
+          "Документація"
+        ],
+        "summary": "Swagger UI",
+        "responses": {
+          "200": {
+            "description": "HTML-сторінка"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TrainRequest": {
+        "type": "object",
+        "required": [
+          "algorithm"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "default": "builtin",
+            "description": "builtin або id завантаженого CSV"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "early_stopping": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "TrainResult": {
+        "type": "object",
+        "description": "Запис журналу експериментів + графіки",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "algorithm_label": {
+            "type": "string"
+          },
+          "params": {
+            "type": "object"
+          },
+          "early_stopping": {
+            "type": "boolean"
+          },
+          "best_iteration": {
+            "type": "integer",
+            "nullable": true
+          },
+          "dataset": {
+            "type": "object"
+          },
+          "split": {
+            "type": "object"
+          },
+          "metrics": {
+            "type": "object",
+            "properties": {
+              "train": {
+                "type": "object"
+              },
+              "cv": {
+                "type": "object"
+              },
+              "test": {
+                "type": "object"
+              }
+            }
+          },
+          "duration_s": {
+            "type": "number"
+          },
+          "charts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "n_rows": {
+            "type": "integer"
+          },
+          "n_cols": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "head": {
+            "type": "array"
+          },
+          "target": {
+            "type": "object"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

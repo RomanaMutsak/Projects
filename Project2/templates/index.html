@@ -6,6 +6,7 @@
   <title>Прогноз попиту</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a78d6'/><path d='M6 22 L12 15 L17 19 L26 9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/training.css') }}">
 </head>
 <body>
 <header class="topbar">
@@ -31,6 +32,7 @@
   <button role="tab" class="tab active" data-tab="forecast" aria-selected="true">Прогноз</button>
   <button role="tab" class="tab" data-tab="data" aria-selected="false">Аналіз даних</button>
   <button role="tab" class="tab" data-tab="quality" aria-selected="false">Якість моделі</button>
+  <button role="tab" class="tab" data-tab="train" aria-selected="false">Навчання</button>
   <button role="tab" class="tab" data-tab="api" aria-selected="false">API</button>
 </nav>
 
@@ -250,8 +252,88 @@
   </div>
 </section>
 
+    <!-- ================= НАВЧАННЯ ================= -->
+    <section class="panel tr" id="tab-train" role="tabpanel" hidden>
+      <div class="tr-intro">
+        <h2>Навчання моделі</h2>
+        <p>Тут можна додати нові фактичні продажі з CSV, вибрати алгоритм і гіперпараметри, перенавчити модель на всіх даних, порівняти з попередніми запусками та зробити нову версію активною для прогнозу. Валідація: <span id="trValidation"></span>. Кожен запуск записується в журнал експериментів (<code>models/registry/runs.jsonl</code>) і зберігається як окрема версія моделі.</p>
+      </div>
+
+      <div class="tr-grid">
+        <div class="card tr-card tr-step">
+          <div class="tr-head"><div><h3><span class="tr-num">1</span>Дані</h3><p>Модель навчається на train.csv разом із продажами, доданими через API або CSV нижче. Новий CSV перевіряється (дати, ряди, дублікати, від’ємні значення) і після підтвердження додається до історії.</p></div></div>
+          <div class="tr-row" id="trDatasetRow">
+            <select class="tr-select" id="trDataset" aria-label="Датасет для навчання"></select>
+          </div>
+          <label class="tr-drop" id="trDrop">
+            <input type="file" id="trFile" accept=".csv,text/csv" aria-label="Завантажити CSV">
+            <b>Перетягніть CSV нових продажів сюди або натисніть, щоб вибрати файл</b>
+            <small id="trUploadHint"></small>
+          </label>
+          <div class="tr-err" id="trDataErr" hidden></div>
+          <div id="trPreview" hidden>
+            <div class="tr-kpis" id="trPrevKpis"></div>
+            <div id="trPrevWarn"></div>
+            <button type="button" class="tr-btn tr-btn--primary" id="trAppendBtn" hidden style="margin:10px 0">Додати ці продажі до історії та оновити прогноз</button>
+            <div class="tr-head" style="margin-top:10px"><div><h3 id="trTargetTitle" style="font-size:13px"></h3></div></div>
+            <div class="tr-mini"><canvas id="trTargetChart"></canvas></div>
+            <div class="tr-table-wrap" style="margin-top:10px"><table class="tr-table" id="trPrevTable"></table></div>
+          </div>
+        </div>
+
+        <div class="card tr-card tr-step">
+          <div class="tr-head"><div><h3><span class="tr-num">2</span>Алгоритм і гіперпараметри</h3><p id="trAlgoNote"></p></div></div>
+          <div class="tr-algos" id="trAlgos" role="group" aria-label="Алгоритм"></div>
+          <div class="tr-params" id="trParams"></div>
+          <label class="tr-check"><input type="checkbox" id="trEarly"> <span id="trEarlyText">Рання зупинка (early stopping: 15% train як валідація, 50 раундів без покращення)</span></label>
+          <div class="tr-train-row">
+            <button type="button" class="tr-btn tr-btn--primary" id="trTrainBtn">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5v14l11-7z" fill="currentColor"/></svg>
+              Навчити модель
+            </button>
+            <span class="tr-status" id="trStatus"></span>
+          </div>
+          <div class="tr-err" id="trTrainErr" hidden></div>
+          <p class="tr-note">Навчання на ~680 тис. рядків триває 1–3 хвилини і виконується у фоновому режимі, сторінку можна не закривати. Фінальна версія навчається на всіх даних, як retrain.py.</p>
+        </div>
+      </div>
+
+      <div class="card tr-card" id="trResult" hidden>
+        <div class="tr-result-head">
+          <div><h3><span class="tr-num">3</span>Результат: <span id="trResTitle"></span></h3><p id="trResSub"></p></div>
+          <div class="tr-row">
+            <button type="button" class="tr-btn tr-btn--primary" id="trActivate">Зробити активною в сервісі</button>
+          </div>
+        </div>
+        <p class="tr-note" id="trActNote"></p>
+        <div class="tr-kpis" id="trResKpis"></div>
+        <div class="tr-res-grid">
+          <div>
+            <div class="tr-table-wrap"><table class="tr-table" id="trResTable"></table></div>
+            <p class="tr-overfit" id="trOverfit"></p>
+          </div>
+          <div id="trExtra"></div>
+        </div>
+        <div class="tr-res-grid" id="trResCharts"></div>
+      </div>
+
+      <div class="card tr-card" style="margin-top:16px">
+        <div class="tr-head">
+          <div><h3><span class="tr-num">4</span>Журнал експериментів і порівняння моделей</h3><p id="trActiveChip"></p></div>
+          <div class="tr-row">
+            <div class="tr-seg" id="trCmpSel"></div>
+            <button type="button" class="tr-btn tr-btn--ghost" id="trDefaultBtn">Повернути модель з ноутбука</button>
+          </div>
+        </div>
+        <p class="tr-note" id="trRunsEmpty">Ще немає запусків: навчіть першу модель вище. Для порівняння показано модель з ноутбука.</p>
+        <div class="tr-chart"><div class="chart-box"><canvas id="trCmpChart"></canvas></div></div>
+        <div class="tr-table-wrap"><table class="tr-table tr-runs" id="trRuns"></table></div>
+      </div>
+    </section>
+
 <!-- ============================================================ API -->
 <section class="panel" id="tab-api" role="tabpanel" hidden>
+      <p style="margin:0 0 14px;font-size:14px">Інтерактивна документація всіх ендпоінтів (Swagger UI, OpenAPI 3): <a href="/docs" target="_blank" rel="noopener" style="color:var(--accent);font-weight:600">/docs</a> · специфікація: <a href="/openapi.json" target="_blank" rel="noopener" style="color:var(--accent)">/openapi.json</a></p>
   <div class="grid-2">
     <div class="card">
       <div class="card-head"><h3>Ендпоінти REST API</h3></div>
@@ -309,5 +391,6 @@
 
 <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/training.js') }}"></script>
 </body>
 </html>
