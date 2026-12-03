@@ -159,3 +159,82 @@ class TestApi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTrainingAndDocs(unittest.TestCase):
+    """Навчання з інтерфейсу, журнал експериментів, версії моделей, документація API."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        from app import create_app
+        cls.tmp = tempfile.mkdtemp()
+        app = create_app(MODEL_PATH, registry_dir=os.path.join(cls.tmp, "registry"),
+                         uploads_dir=os.path.join(cls.tmp, "uploads"))
+        app.testing = True
+        cls.client = app.test_client()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_options_and_preview(self):
+        opt = self.client.get("/train/options").get_json()
+        self.assertEqual({a["key"] for a in opt["algorithms"]},
+                         {"ridge", "random_forest", "xgboost", "lightgbm", "ensemble"})
+        prev = self.client.get("/data/preview?dataset_id=builtin").get_json()
+        self.assertEqual(prev["n_rows"], 545)
+
+    def test_train_ridge_reproduces_notebook_baseline(self):
+        r = self.client.post("/train", json={"algorithm": "ridge", "params": {"alpha": 1.0}})
+        self.assertEqual(r.status_code, 200)
+        m = r.get_json()["metrics"]
+        self.assertEqual(set(m), {"train", "cv", "test"})
+        self.assertAlmostEqual(m["test"]["RMSE"], 1_314_060, delta=5)   # як у ноутбуці
+
+    def test_train_with_early_stopping(self):
+        r = self.client.post("/train", json={"algorithm": "lightgbm", "early_stopping": True,
+                                             "params": {"n_estimators": 1000}}).get_json()
+        self.assertTrue(r["early_stopping"])
+        self.assertLess(r["best_iteration"], 1000)
+
+    def test_train_validation(self):
+        r = self.client.post("/train", json={"algorithm": "xgboost", "params": {"max_depth": 99, "foo": 1}})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(len(r.get_json()["details"]), 2)
+        self.assertEqual(self.client.post("/train", json={"algorithm": "svm"}).status_code, 400)
+
+    def test_upload_valid_and_invalid_csv(self):
+        import io
+        with open(os.path.join(ROOT, "Housing.csv"), "rb") as f:
+            raw = f.read()
+        ok = self.client.post("/data/upload", data={"file": (io.BytesIO(raw), "my.csv")},
+                              content_type="multipart/form-data")
+        self.assertEqual(ok.status_code, 200)
+        ds = ok.get_json()["dataset_id"]
+        bad = self.client.post("/data/upload", data={"file": (io.BytesIO(b"a,b\n1,2\n"), "bad.csv")},
+                               content_type="multipart/form-data")
+        self.assertEqual(bad.status_code, 400)
+        r = self.client.post("/train", json={"dataset_id": ds, "algorithm": "ridge"})
+        self.assertEqual(r.status_code, 200)
+
+    def test_activate_version_and_back(self):
+        run = self.client.post("/train", json={"algorithm": "random_forest",
+                                               "params": {"n_estimators": 50}}).get_json()
+        self.client.post("/models/activate", json={"run_id": run["run_id"]})
+        self.assertEqual(self.client.get("/health").get_json()["version"], run["run_id"])
+        price = self.client.post("/predict/price", json=VALID).get_json()
+        self.assertIn("Random Forest", price["model"])
+        self.assertTrue(any(x["run_id"] == run["run_id"] for x in self.client.get("/models").get_json()["runs"]))
+        self.client.post("/models/activate", json={"run_id": "default"})
+        self.assertEqual(self.client.get("/health").get_json()["version"], "default")
+        self.assertEqual(self.client.post("/models/activate", json={"run_id": "nope"}).status_code, 404)
+
+    def test_openapi_covers_all_routes(self):
+        spec = self.client.get("/openapi.json").get_json()
+        self.assertEqual(spec["openapi"][:1], "3")
+        app_routes = {str(r).replace("<run_id>", "{run_id}") for r in self.client.application.url_map.iter_rules()
+                      if not str(r).startswith("/static") and str(r) != "/"}
+        self.assertEqual(app_routes - set(spec["paths"]), set())
+        self.assertEqual(self.client.get("/docs").status_code, 200)

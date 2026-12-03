@@ -856,6 +856,7 @@
     segmented("#metricSel", (v) => { state.metric = v; if (state.dash) renderModels(); });
     segmented("#impSel", (v) => { state.imp = v; if (state.dash) renderImp(); });
     $$(".tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
+    document.addEventListener("model-activated", () => refresh());   // нова версія моделі -> перерахувати калькулятор
     syncForm();
     renderScenarios();
 

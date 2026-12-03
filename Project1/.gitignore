@@ -2,3 +2,6 @@
 __pycache__/
 .ipynb_checkpoints/
 .pytest_cache/
+models/registry/
+data/uploads/
+data/new_sales.csv

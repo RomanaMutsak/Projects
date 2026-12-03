@@ -2,7 +2,8 @@
 __pycache__
 *.ipynb
 .ipynb_checkpoints
-Housing.csv
 data
+models/registry
 tests
 .git
+*.pdf
