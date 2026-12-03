@@ -19,7 +19,8 @@ def client(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("srv")
     models = tmp / "models"
     shutil.copytree(ROOT / "models", models)
-    app = create_app(models_dir=models, new_sales_path=tmp / "new_sales.csv")
+    app = create_app(models_dir=models, new_sales_path=tmp / "new_sales.csv",
+                     registry_dir=tmp / "registry", uploads_dir=tmp / "uploads")
     app.testing = True
     return app.test_client()
 
@@ -134,3 +135,70 @@ def test_smape_and_metrics():
 
 def test_no_leakage_lags():
     assert min(LAGS) >= HORIZON
+
+
+# ---------------------------------------------------------------- навчання з інтерфейсу, версії, документація
+def _wait_job(client, job_id, timeout=600):
+    import time
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        j = client.get(f"/train/jobs/{job_id}").get_json()
+        if j["status"] != "running":
+            return j
+        time.sleep(1)
+    raise TimeoutError(job_id)
+
+
+def test_train_options_and_validation(client):
+    opt = client.get("/train/options").get_json()
+    assert {a["key"] for a in opt["algorithms"]} == {"hybrid_lgbm", "lgbm", "hybrid_xgb", "prophet"}
+    r = client.post("/train", json={"algorithm": "hybrid_lgbm", "params": {"num_leaves": 1, "foo": 2}})
+    assert r.status_code == 400 and len(r.get_json()["details"]) == 2
+    assert client.post("/train", json={"algorithm": "arima"}).status_code == 400
+
+
+def test_train_job_activate_and_back(client):
+    r = client.post("/train", json={"algorithm": "lgbm", "params": {"n_estimators": 60, "num_leaves": 15}})
+    assert r.status_code == 202
+    job = _wait_job(client, r.get_json()["job_id"])
+    assert job["status"] == "done", job
+    res = job["result"]
+    assert set(res["metrics"]) == {"train", "test"} and res["metrics"]["test"]["SMAPE, %"] < 20
+    assert any(x["run_id"] == res["run_id"] for x in client.get("/models").get_json()["runs"])
+    act = client.post("/models/activate", json={"run_id": res["run_id"]})
+    assert act.status_code == 200 and client.get("/health").get_json()["version"] == res["run_id"]
+    fc = client.post("/forecast", json={"store": 1, "item": 1, "horizon": 7}).get_json()
+    assert "без Prophet" in fc["model"] and all(v >= 0 for v in fc["forecast"])
+    client.post("/models/activate", json={"run_id": "default"})
+    assert client.get("/health").get_json()["version"] == "default"
+
+
+def test_prophet_baseline_cannot_be_activated(client):
+    job = _wait_job(client, client.post("/train", json={"algorithm": "prophet"}).get_json()["job_id"])
+    assert job["status"] == "done"
+    assert client.post("/models/activate", json={"run_id": job["result"]["run_id"]}).status_code == 400
+
+
+def test_upload_sales_csv_then_append(client):
+    import io
+    info = client.get("/model/info").get_json()
+    day = (pd.Timestamp(info["data_last_date"]) + pd.Timedelta(days=1)).date()
+    rows = pd.MultiIndex.from_product([[str(day)], range(1, 11), range(1, 51)], names=["date", "store", "item"]).to_frame(index=False)
+    rows["sales"] = 20
+    good = rows.to_csv(index=False).encode()
+    r = client.post("/data/upload", data={"file": (io.BytesIO(good), "new.csv")}, content_type="multipart/form-data")
+    assert r.status_code == 200 and r.get_json()["n_rows"] == 500
+    bad = rows.iloc[:10].to_csv(index=False).encode()
+    r2 = client.post("/data/upload", data={"file": (io.BytesIO(bad), "bad.csv")}, content_type="multipart/form-data")
+    assert r2.status_code == 400
+    a = client.post("/data/append", json={"upload_id": r.get_json()["upload_id"]})
+    assert a.status_code == 200 and a.get_json()["added_rows"] == 500
+    client.post("/data/reset", json={})
+
+
+def test_openapi_covers_all_routes(client):
+    spec = client.get("/openapi.json").get_json()
+    routes = {str(r).replace("<run_id>", "{run_id}").replace("<job_id>", "{job_id}")
+              for r in client.application.url_map.iter_rules() if not str(r).startswith("/static") and str(r) != "/"}
+    assert routes - set(spec["paths"]) == set()
+    assert client.get("/docs").status_code == 200

@@ -1,0 +1,23 @@
+# Повністю зафіксовані залежності для Docker-образу і CI (Linux, Python 3.13).
+# Згенеровано: pip install -r requirements-api.txt && pip freeze
+blinker==1.9.0
+click==8.5.1
+cloudpickle==3.1.3
+Flask==3.1.3
+gunicorn==27.0.1
+itsdangerous==2.2.0
+Jinja2==3.1.6
+joblib==1.6.0
+lightgbm==4.7.0
+MarkupSafe==3.0.4
+narwhals==2.30.0
+numpy==2.5.3
+nvidia-nccl-cu13==2.32.7
+pandas==3.0.5
+python-dateutil==4.0.0
+scikit-learn==1.9.1
+scipy==1.18.1
+threadpoolctl==3.8.0
+tzdata==2026.6
+Werkzeug==3.1.9
+xgboost==3.4.1

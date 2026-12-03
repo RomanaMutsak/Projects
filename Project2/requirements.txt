@@ -1,8 +1,5 @@
 # Повне середовище: ноутбук (навчання), retrain.py, API, тести.  Python 3.12 або 3.13
 -r requirements-api.txt
-prophet==1.5.0
-xgboost==3.4.1
-scikit-learn==1.9.1
 matplotlib==3.11.2
 seaborn==0.13.2
 jupyter

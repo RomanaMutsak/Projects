@@ -1,0 +1,13 @@
+services:
+  house-price-api:
+    build: .
+    image: house-price-api
+    ports:
+      - "5000:5000"
+    volumes:
+      # журнал експериментів, версії моделей і завантажені CSV зберігаються між перезапусками
+      - house-store:/app/store
+    restart: unless-stopped
+
+volumes:
+  house-store:

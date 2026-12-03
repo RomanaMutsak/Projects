@@ -1,6 +1,13 @@
 services:
   disease-api:
     build: .
+    image: disease-risk-api
     ports:
       - "5000:5000"
+    volumes:
+      # журнал експериментів, версії моделей і завантажені CSV зберігаються між перезапусками
+      - disease-store:/app/store
     restart: unless-stopped
+
+volumes:
+  disease-store:

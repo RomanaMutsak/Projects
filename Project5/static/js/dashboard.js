@@ -648,6 +648,7 @@
     segmented("#metricSel", (v) => { state.metric = v; if (state.dash) renderModels(); });
     segmented("#shapSel", (v) => { state.shapView = v; if (state.dash) renderShapG(); });
     $$(".tab").forEach((t) => t.addEventListener("click", () => showTab(t.dataset.tab)));
+    document.addEventListener("model-activated", () => refresh());   // нова версія моделі -> перерахувати ризик
     syncForm(); renderScenarios();
     try { state.dash = await api("/api/dashboard"); } catch (err) {
       ["#tab-data", "#tab-model"].forEach((id) => $(id).insertAdjacentHTML("afterbegin", `<div class="note">Дані для графіків недоступні: ${err.message}</div>`));

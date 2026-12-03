@@ -462,11 +462,14 @@
       [INFO, DASH] = await Promise.all([api("/model/info"), api("/api/dashboard")]);
     } catch (e) { toast(`Не вдалося завантажити дані: ${e.message}`); return; }
     setupForecastControls();
+    // нова версія моделі або нові продажі з вкладки «Навчання» -> оновити прогноз
+    document.addEventListener("model-activated", async () => { await refreshInfo(); await loadForecast(); });
+    document.addEventListener("data-appended", async () => { await refreshInfo(); await loadForecast(); });
     await refreshInfo();
     await loadForecast();
     renderedTabs.add("forecast");
     const saved = store.get("demand-tab", "forecast");
-    showTab(["forecast", "data", "quality", "api"].includes(saved) ? saved : "forecast");
+    showTab(["forecast", "data", "quality", "train", "api"].includes(saved) ? saved : "forecast");
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

@@ -6,9 +6,9 @@ services:
     ports:
       - "5000:5000"
     volumes:
-      # нові продажі, додані через POST /data/append, зберігаються між перезапусками
-      - demand-data:/app/data
+      # нові продажі (POST /data/append), журнал експериментів і версії моделей зберігаються між перезапусками
+      - demand-store:/app/store
     restart: unless-stopped
 
 volumes:
-  demand-data:
+  demand-store:

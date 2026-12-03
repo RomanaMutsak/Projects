@@ -1,0 +1,9 @@
+.venv
+__pycache__
+*.ipynb
+.ipynb_checkpoints
+data
+models/registry
+tests
+.git
+*.pdf
