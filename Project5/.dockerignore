@@ -2,6 +2,8 @@
 __pycache__
 *.ipynb
 .ipynb_checkpoints
-heart.csv
+data
+models/registry
 tests
 .git
+*.pdf
