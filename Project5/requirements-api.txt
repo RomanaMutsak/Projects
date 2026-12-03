@@ -1,0 +1,11 @@
+# Мінімальне середовище для Docker-образу API.
+# Версії збігаються з тими, на яких навчено модель (див. library_versions у ноутбуці).
+pandas==3.0.5
+numpy==2.5.3
+scikit-learn==1.9.1
+xgboost==3.4.1
+lightgbm==4.7.0
+shap==0.54.1
+joblib>=1.3
+flask>=3.0
+gunicorn>=21.2

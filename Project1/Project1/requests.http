@@ -1,0 +1,59 @@
+### Для розширення REST Client (Huachao Mao) у VS Code: натисніть "Send Request" над запитом.
+### Змінна адреси сервера
+@host = http://localhost:5000
+
+### 1. Перевірка, що сервіс живий
+GET {{host}}/health
+
+### 2. Інформація про модель
+GET {{host}}/model/info
+
+### 3. Валідний прогноз
+POST {{host}}/predict/price
+Content-Type: application/json
+
+{
+  "area": 7420,
+  "bedrooms": 4,
+  "bathrooms": 2,
+  "stories": 3,
+  "parking": 2,
+  "mainroad": "yes",
+  "guestroom": "no",
+  "basement": "no",
+  "hotwaterheating": "no",
+  "airconditioning": "yes",
+  "prefarea": "yes",
+  "furnishingstatus": "furnished"
+}
+
+### 4. Помилка: відсутні поля (очікуємо 400)
+POST {{host}}/predict/price
+Content-Type: application/json
+
+{ "area": 5000 }
+
+### 5. Помилка: невалідна категорія (очікуємо 400)
+POST {{host}}/predict/price
+Content-Type: application/json
+
+{
+  "area": 5000, "bedrooms": 3, "bathrooms": 2, "stories": 2, "parking": 1,
+  "mainroad": "yes", "guestroom": "no", "basement": "no",
+  "hotwaterheating": "no", "airconditioning": "no", "prefarea": "no",
+  "furnishingstatus": "luxury"
+}
+
+### 6. Аналіз «що, якщо» (дані для графіків калькулятора)
+POST {{host}}/predict/sensitivity
+Content-Type: application/json
+
+{
+  "area": 5000, "bedrooms": 3, "bathrooms": 1, "stories": 2, "parking": 1,
+  "mainroad": "yes", "guestroom": "no", "basement": "yes",
+  "hotwaterheating": "no", "airconditioning": "no", "prefarea": "no",
+  "furnishingstatus": "semi-furnished"
+}
+
+### 7. Дані для графіків дашборду (EDA, порівняння моделей, важливість ознак)
+GET {{host}}/api/dashboard

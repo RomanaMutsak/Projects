@@ -1,0 +1,14 @@
+# Повне середовище (ноутбук + API + тести). Python 3.12 або 3.13
+# Версії ML-бібліотек збігаються з тими, на яких навчено models/house_price_model.pkl
+pandas==3.0.5
+numpy==2.5.3
+scikit-learn==1.9.1
+xgboost==3.4.1
+lightgbm==4.7.0
+joblib>=1.3
+flask>=3.0
+matplotlib>=3.7
+seaborn>=0.13
+jupyter>=1.0
+ipykernel>=6.0
+gunicorn>=21.2; sys_platform != "win32"   # лише для Linux/Docker

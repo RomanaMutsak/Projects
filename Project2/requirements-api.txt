@@ -1,0 +1,8 @@
+# Залежності лише для REST API / Docker (Prophet не потрібен: його прогноз збережено в models/prophet_daily.csv)
+# Python 3.12 або 3.13
+pandas==3.0.5
+numpy==2.5.3
+lightgbm==4.7.0
+holidays==0.109
+flask==3.1.3
+gunicorn==27.0.1

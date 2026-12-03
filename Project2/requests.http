@@ -1,0 +1,44 @@
+### Приклади запитів (VS Code REST Client / PyCharm HTTP Client)
+@host = http://localhost:5000
+
+### Стан сервісу
+GET {{host}}/health
+
+### Інформація про модель
+GET {{host}}/model/info
+
+### Прогноз: магазин 1, товар 1, 14 днів
+POST {{host}}/forecast
+Content-Type: application/json
+
+{"store": 1, "item": 1, "horizon": 14}
+
+### Прогноз: усі товари магазину 2 на місяць
+POST {{host}}/forecast
+Content-Type: application/json
+
+{"store": 2, "item": "all", "horizon": 30}
+
+### Прогноз для всієї мережі на квартал
+POST {{host}}/forecast
+Content-Type: application/json
+
+{"store": "all", "item": "all", "horizon": 92}
+
+### Невалідний запит -> 400 з поясненням
+POST {{host}}/forecast
+Content-Type: application/json
+
+{"store": 42, "item": "x", "horizon": 400}
+
+### Автоматичне оновлення: демо — додати 7 днів «нових» продажів
+POST {{host}}/data/append
+Content-Type: application/json
+
+{"simulate_days": 7, "seed": 1}
+
+### Повернути вихідні дані
+POST {{host}}/data/reset
+
+### Перечитати модель після python retrain.py
+POST {{host}}/model/reload

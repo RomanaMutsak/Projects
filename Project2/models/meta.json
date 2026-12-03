@@ -1,0 +1,85 @@
+{
+  "model_name": "Гібрид Prophet + LightGBM",
+  "trained_at": "2026-11-23T15:10:09",
+  "train_period": [
+    "2013-01-01",
+    "2017-12-31"
+  ],
+  "horizon": 92,
+  "features": [
+    "store",
+    "item",
+    "dayofweek",
+    "month",
+    "dayofyear",
+    "weekofyear",
+    "year",
+    "is_weekend",
+    "is_holiday",
+    "lag_92",
+    "lag_98",
+    "lag_105",
+    "lag_112",
+    "lag_182",
+    "lag_364",
+    "lag_371",
+    "rmean_7",
+    "rmean_28",
+    "rmean_91",
+    "rmean_182",
+    "prophet_base"
+  ],
+  "params": {
+    "n_estimators": 600,
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "min_child_samples": 50,
+    "subsample": 0.8,
+    "subsample_freq": 1,
+    "colsample_bytree": 0.8,
+    "objective": "l1",
+    "verbose": -1,
+    "n_jobs": 2,
+    "random_state": 42,
+    "deterministic": true
+  },
+  "metrics_test": {
+    "SMAPE, %": 12.279969885053061,
+    "WAPE, %": 10.664674309421255,
+    "MAE": 5.8311819323487235,
+    "RMSE": 7.563596607724589,
+    "Bias, %": -0.34322981517026835
+  },
+  "metrics_test_chain": {
+    "SMAPE, %": 1.282557315144969,
+    "WAPE, %": 1.2355907060222282,
+    "MAE": 337.7953227493271,
+    "RMSE": 432.11786251710856,
+    "Bias, %": -0.3432298151702869
+  },
+  "intervals": {
+    "item": {
+      "low": 0.816470723346652,
+      "high": 1.1914366080674395,
+      "test_coverage": 0.787608695652174
+    },
+    "store": {
+      "low": 0.9492657069349276,
+      "high": 1.0432903174977393,
+      "test_coverage": 0.9326086956521739
+    },
+    "chain": {
+      "low": 0.9540621453444811,
+      "high": 1.0334999443679775,
+      "test_coverage": 0.9456521739130435
+    }
+  },
+  "library_versions": {
+    "lightgbm": "4.7.0",
+    "prophet": "1.5.0",
+    "pandas": "3.0.5",
+    "numpy": "2.5.3",
+    "xgboost": "3.4.1",
+    "scikit-learn": "1.9.1"
+  }
+}

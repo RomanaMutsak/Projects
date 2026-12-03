@@ -1,0 +1,13 @@
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+/*.zip
+/*.docx
+/program.pdf
+/report.txt
+/submission.csv
+Project2/data/new_sales.csv

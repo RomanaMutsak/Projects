@@ -1,0 +1,14 @@
+services:
+  demand-api:
+    build: .
+    image: demand-forecast-api
+    container_name: demand-forecast-api
+    ports:
+      - "5000:5000"
+    volumes:
+      # нові продажі, додані через POST /data/append, зберігаються між перезапусками
+      - demand-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  demand-data:

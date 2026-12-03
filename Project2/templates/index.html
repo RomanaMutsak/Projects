@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Прогноз попиту</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a78d6'/><path d='M6 22 L12 15 L17 19 L26 9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="7"/><path d="M6 22 L12 15 L17 19 L26 9"/></svg>
+    </span>
+    <div>
+      <div class="brand-title">Прогноз попиту</div>
+      <div class="brand-sub">мережа з 10 магазинів · 50 товарів</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="chip" id="model-chip" title="Модель, що обслуговує прогноз">{{ model_name }}</span>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Перемкнути тему" title="Світла / темна тема">
+      <svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" class="tab active" data-tab="forecast" aria-selected="true">Прогноз</button>
+  <button role="tab" class="tab" data-tab="data" aria-selected="false">Аналіз даних</button>
+  <button role="tab" class="tab" data-tab="quality" aria-selected="false">Якість моделі</button>
+  <button role="tab" class="tab" data-tab="api" aria-selected="false">API</button>
+</nav>
+
+<main>
+<!-- ============================================================ ПРОГНОЗ -->
+<section class="panel active" id="tab-forecast" role="tabpanel">
+  <div class="grid-side">
+    <aside class="card controls">
+      <h2>Параметри прогнозу</h2>
+      <label class="field">
+        <span>Магазин</span>
+        <select id="sel-store"><option value="all">Уся мережа</option></select>
+      </label>
+      <label class="field">
+        <span>Товар</span>
+        <select id="sel-item"><option value="all">Усі товари</option></select>
+      </label>
+      <div class="field">
+        <span>Горизонт: <b id="h-val">30</b> днів</span>
+        <input type="range" id="horizon" min="7" max="92" step="1" value="30">
+        <div class="seg" id="h-presets">
+          <button type="button" data-h="7">Тиждень</button>
+          <button type="button" data-h="30" class="on">Місяць</button>
+          <button type="button" data-h="92">Квартал</button>
+        </div>
+      </div>
+      <div class="field">
+        <span>Показати на графіку</span>
+        <label class="check"><input type="checkbox" id="show-ly" checked> те саме період торік</label>
+        <label class="check"><input type="checkbox" id="show-band" checked> інтервал 80%</label>
+      </div>
+      <p class="hint">Прогноз оновлюється автоматично після кожної зміни. Дані закінчуються <b id="last-date">…</b>, тож прогноз починається з наступного дня.</p>
+    </aside>
+
+    <div class="stack">
+      <div class="kpis">
+        <div class="kpi"><div class="kpi-label">Прогноз продажів</div><div class="kpi-value" id="k-total">–</div><div class="kpi-sub" id="k-period">одиниць товару</div></div>
+        <div class="kpi"><div class="kpi-label">Інтервал 80%</div><div class="kpi-value small" id="k-range">–</div><div class="kpi-sub">з імовірністю ≈ 80% факт буде тут</div></div>
+        <div class="kpi"><div class="kpi-label">Порівняно з торік</div><div class="kpi-value" id="k-yoy">–</div><div class="kpi-sub" id="k-ly">ті самі дні рік тому</div></div>
+        <div class="kpi"><div class="kpi-label">У середньому за день</div><div class="kpi-value" id="k-avg">–</div><div class="kpi-sub" id="k-peak">пік: –</div></div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="card-head">
+          <h3 id="fc-title">Історія продажів і прогноз</h3>
+          <span class="legend-note">сіре — факт, синє — прогноз, пунктир — торік</span>
+        </div>
+        <div class="chart-box tall"><canvas id="ch-forecast"></canvas></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card chart-card">
+          <div class="card-head"><h3 id="by-title">Прогноз за товарами</h3><span class="legend-note">сумарно за горизонт</span></div>
+          <div class="chart-box"><canvas id="ch-by"></canvas></div>
+        </div>
+        <div class="card chart-card">
+          <div class="card-head"><h3>Прогноз за днями тижня</h3><span class="legend-note">середнє за день</span></div>
+          <div class="chart-box"><canvas id="ch-fdow"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card update-card">
+        <div class="card-head"><h3>Автоматичне оновлення прогнозу</h3><span class="badge" id="upd-status">історичні дані</span></div>
+        <p>Коли приходять нові фактичні продажі, сервіс додає їх до історії через <code>POST /data/append</code> і одразу перераховує прогноз: лаги й ковзні середні беруть свіжі дані, а горизонт зсувається вперед. Кнопка нижче імітує надходження продажів за тиждень (значення генеруються з поточного прогнозу з випадковим шумом).</p>
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="btn-sim">Додати тиждень нових продажів</button>
+          <button type="button" class="btn" id="btn-reset">Повернути вихідні дані</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ АНАЛІЗ ДАНИХ -->
+<section class="panel" id="tab-data" role="tabpanel" hidden>
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-label">Записів</div><div class="kpi-value" id="d-rows">–</div><div class="kpi-sub">день × магазин × товар</div></div>
+    <div class="kpi"><div class="kpi-label">Період</div><div class="kpi-value small" id="d-period">–</div><div class="kpi-sub">5 повних років щоденних продажів</div></div>
+    <div class="kpi"><div class="kpi-label">Магазинів × товарів</div><div class="kpi-value" id="d-series">–</div><div class="kpi-sub" id="d-series-sub">часових рядів</div></div>
+    <div class="kpi"><div class="kpi-label">Продано всього</div><div class="kpi-value" id="d-total">–</div><div class="kpi-sub">одиниць товару</div></div>
+  </div>
+
+  <div class="card chart-card">
+    <div class="card-head">
+      <h3>Продажі мережі за тижнями</h3>
+      <div class="seg" id="weekly-mode">
+        <button type="button" data-m="raw" class="on">Тижні</button>
+        <button type="button" data-m="smooth">Згладжено (13 тижнів)</button>
+      </div>
+    </div>
+    <div class="chart-box tall"><canvas id="ch-weekly"></canvas></div>
+  </div>
+
+  <div class="grid-3">
+    <div class="card chart-card">
+      <div class="card-head"><h3>Продажі за роками</h3></div>
+      <div class="chart-box"><canvas id="ch-years"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><h3>День тижня</h3><span class="legend-note">середні продажі ряду за день</span></div>
+      <div class="chart-box"><canvas id="ch-dow"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><h3>Місяць</h3><span class="legend-note">середні продажі ряду за день</span></div>
+      <div class="chart-box"><canvas id="ch-month"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid-2 wide-right">
+    <div class="card chart-card">
+      <div class="card-head"><h3>Продажі за магазинами</h3><span class="legend-note">за 5 років, тис. од.</span></div>
+      <div class="chart-box"><canvas id="ch-stores"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head">
+        <h3>Продажі за товарами</h3>
+        <div class="seg" id="items-sort">
+          <button type="button" data-s="id" class="on">За номером</button>
+          <button type="button" data-s="val">За обсягом</button>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="ch-items"></canvas></div>
+    </div>
+  </div>
+
+  <h2 class="section-title">Що знайшов Prophet: тренд і сезонність</h2>
+  <div class="grid-3">
+    <div class="card chart-card">
+      <div class="card-head"><h3>Тренд</h3><span class="legend-note">одиниць на день, мережа</span></div>
+      <div class="chart-box"><canvas id="ch-trend"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><h3>Тижнева сезонність</h3><span class="legend-note">відхилення від тренду</span></div>
+      <div class="chart-box"><canvas id="ch-pweekly"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><h3>Річна сезонність</h3><span class="legend-note">відхилення від тренду</span></div>
+      <div class="chart-box"><canvas id="ch-pyearly"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ ЯКІСТЬ МОДЕЛІ -->
+<section class="panel" id="tab-quality" role="tabpanel" hidden>
+  <div class="kpis">
+    <div class="kpi"><div class="kpi-label">SMAPE (товар у магазині)</div><div class="kpi-value" id="q-smape">–</div><div class="kpi-sub" id="q-smape-sub">тестовий квартал</div></div>
+    <div class="kpi"><div class="kpi-label">WAPE</div><div class="kpi-value" id="q-wape">–</div><div class="kpi-sub">сумарна похибка / сумарні продажі</div></div>
+    <div class="kpi"><div class="kpi-label">SMAPE мережі</div><div class="kpi-value" id="q-chain">–</div><div class="kpi-sub">прогноз загальних продажів за день</div></div>
+    <div class="kpi"><div class="kpi-label">Зсув (Bias)</div><div class="kpi-value" id="q-bias">–</div><div class="kpi-sub">+ завищує, − занижує</div></div>
+  </div>
+
+  <div class="card chart-card">
+    <div class="card-head">
+      <h3>Тестовий квартал (жовтень – грудень 2017): факт і прогнози мережі</h3>
+      <div class="toggles" id="test-toggles">
+        <label class="check"><input type="checkbox" data-k="hybrid" checked> гібрид</label>
+        <label class="check"><input type="checkbox" data-k="prophet"> Prophet</label>
+        <label class="check"><input type="checkbox" data-k="naive"> торік</label>
+      </div>
+    </div>
+    <div class="chart-box tall"><canvas id="ch-test"></canvas></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card chart-card">
+      <div class="card-head">
+        <h3>Порівняння моделей</h3>
+        <div class="seg" id="cmp-mode">
+          <button type="button" data-m="test" class="on">Тест</button>
+          <button type="button" data-m="cv">Крос-валідація</button>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="ch-models"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><h3>SMAPE на кожному фолді крос-валідації</h3></div>
+      <div class="chart-box"><canvas id="ch-folds"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>Метрики моделей</h3><span class="legend-note" id="tbl-note">тестовий квартал, рівень «товар у магазині»</span></div>
+    <div class="table-wrap"><table class="tbl" id="tbl-models"></table></div>
+  </div>
+
+  <div class="grid-3">
+    <div class="card chart-card">
+      <div class="card-head"><h3>Похибка за горизонтом</h3><span class="legend-note">SMAPE, %</span></div>
+      <div class="chart-box"><canvas id="ch-horizon"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><h3>Похибка за магазинами</h3><span class="legend-note">SMAPE, %</span></div>
+      <div class="chart-box"><canvas id="ch-qstore"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><h3>Похибка за днем тижня</h3><span class="legend-note">SMAPE, %</span></div>
+      <div class="chart-box"><canvas id="ch-qdow"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card chart-card">
+      <div class="card-head"><h3>Важливість ознак</h3><span class="legend-note">частка gain у LightGBM</span></div>
+      <div class="chart-box tall"><canvas id="ch-imp"></canvas></div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h3>Інтервали прогнозу (80%)</h3></div>
+        <div class="table-wrap"><table class="tbl" id="tbl-int"></table></div>
+        <p class="hint">Межі — це множники до прогнозу, отримані з помилок на крос-валідації. Покриття показує, яка частка фактичних значень тестового кварталу потрапила в інтервал.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Підбір гіперпараметрів</h3><span class="legend-note">CV SMAPE, %</span></div>
+        <div class="table-wrap"><table class="tbl" id="tbl-grid"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ API -->
+<section class="panel" id="tab-api" role="tabpanel" hidden>
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-head"><h3>Ендпоінти REST API</h3></div>
+      <div class="table-wrap">
+        <table class="tbl endpoints">
+          <thead><tr><th>Метод</th><th>Шлях</th><th>Призначення</th></tr></thead>
+          <tbody>
+            <tr><td><span class="m get">GET</span></td><td><code>/health</code></td><td>Чи працює сервіс, остання дата даних</td></tr>
+            <tr><td><span class="m get">GET</span></td><td><code>/model/info</code></td><td>Модель, період навчання, метрики, інтервали</td></tr>
+            <tr><td><span class="m get">GET</span></td><td><code>/api/dashboard</code></td><td>Дані для графіків дашборду</td></tr>
+            <tr><td><span class="m post">POST</span></td><td><code>/forecast</code></td><td>Прогноз на 1–92 дні для магазину, товару або мережі</td></tr>
+            <tr><td><span class="m post">POST</span></td><td><code>/data/append</code></td><td>Додати нові продажі — прогноз оновлюється автоматично</td></tr>
+            <tr><td><span class="m post">POST</span></td><td><code>/data/reset</code></td><td>Видалити додані продажі (повернути вихідні дані)</td></tr>
+            <tr><td><span class="m post">POST</span></td><td><code>/model/reload</code></td><td>Перечитати модель з диска після <code>retrain.py</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 class="sub">Поля запиту <code>/forecast</code></h3>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr><th>Поле</th><th>Значення</th></tr></thead>
+          <tbody>
+            <tr><td><code>store</code></td><td>номер магазину 1–10 або <code>"all"</code> (уся мережа)</td></tr>
+            <tr><td><code>item</code></td><td>номер товару 1–50 або <code>"all"</code> (усі товари)</td></tr>
+            <tr><td><code>horizon</code></td><td>скільки днів прогнозувати, 1–92 (за замовчуванням 30)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card console">
+      <div class="card-head"><h3>Спробувати запит</h3></div>
+      <div class="seg" id="api-examples">
+        <button type="button" data-ex="one" class="on">Товар у магазині</button>
+        <button type="button" data-ex="store">Магазин</button>
+        <button type="button" data-ex="bad">Помилка</button>
+        <button type="button" data-ex="info">/model/info</button>
+      </div>
+      <div class="req-line"><span class="m post" id="api-method">POST</span><code id="api-path">/forecast</code></div>
+      <textarea id="api-body" spellcheck="false" rows="6"></textarea>
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="api-send">Надіслати</button>
+        <span class="status" id="api-status"></span>
+      </div>
+      <pre class="resp" id="api-resp">Відповідь сервера з'явиться тут</pre>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  Гібридна модель Prophet + LightGBM · дані Store Item Demand (2013–2017) · Flask REST API
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

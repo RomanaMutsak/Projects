@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ризик серцевих захворювань</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script>
+    try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="brand">
+        <svg class="brand__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 12h3l1.5-2.5 2 5 1.5-2.5H19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <div>
+          <div class="brand__title">Оцінка ризику серцевих захворювань</div>
+          <div class="brand__sub">Проєкт 5 · ML-сервіс на Flask</div>
+        </div>
+      </div>
+      <div class="topbar__right">
+        <span class="chip" title="Модель, що обслуговує прогнози"><span class="dot dot--ok"></span>{{ model_name }}</span>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Змінити тему">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab is-active" role="tab" data-tab="calc">Оцінка ризику</button>
+      <button class="tab" role="tab" data-tab="data">Аналіз даних</button>
+      <button class="tab" role="tab" data-tab="model">Якість моделі</button>
+      <button class="tab" role="tab" data-tab="api">API</button>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div class="disclaimer" role="note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3Zm0 6v5m0 3v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><b>Навчальний прототип.</b> Сервіс не є медичним виробом і не ставить діагноз. Результат — лише статистична оцінка за даними 918 пацієнтів; рішення про обстеження приймає лікар.</span>
+    </div>
+
+    <!-- ================= ОЦІНКА РИЗИКУ ================= -->
+    <section class="panel is-active" id="tab-calc" role="tabpanel">
+      <div class="calc">
+        <form class="card form" id="patientForm" autocomplete="off">
+          <div class="form__head">
+            <h2>Показники пацієнта</h2>
+            <span class="live" title="Ризик перераховується одразу при зміні показників"><span class="live__dot"></span>наживо</span>
+          </div>
+
+          <div class="presets" role="group" aria-label="Готові приклади">
+            <button type="button" class="preset" data-preset="low">Низький</button>
+            <button type="button" class="preset" data-preset="mid">Помірний</button>
+            <button type="button" class="preset" data-preset="high">Високий</button>
+          </div>
+
+          <div class="field" data-num="Age" data-min="28" data-max="77" data-step="1" data-unit="років">
+            <div class="field__row"><label>Вік</label><span class="field__value"><b class="num-out"></b> років</span></div>
+            <input type="range" aria-label="Вік">
+          </div>
+
+          <fieldset>
+            <legend>Стать</legend>
+            <div class="segmented" data-cat="Sex">
+              <button type="button" data-value="M">Чоловіча</button>
+              <button type="button" data-value="F">Жіноча</button>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Тип болю в грудях</legend>
+            <div class="grid-seg" data-cat="ChestPainType">
+              <button type="button" data-value="ASY">Безсимптомний<small>ASY — болю немає</small></button>
+              <button type="button" data-value="NAP">Неангінальний<small>NAP — не серцевого типу</small></button>
+              <button type="button" data-value="ATA">Атипова стенокардія<small>ATA</small></button>
+              <button type="button" data-value="TA">Типова стенокардія<small>TA</small></button>
+            </div>
+          </fieldset>
+
+          <div class="field" data-num="RestingBP" data-min="90" data-max="200" data-step="1">
+            <div class="field__row"><label>Тиск у спокої</label><span class="field__value"><b class="num-out"></b> мм рт. ст.</span></div>
+            <input type="range" aria-label="Тиск у спокої">
+            <div class="field__hint" id="bpHint"></div>
+          </div>
+
+          <div class="field" data-num="Cholesterol" data-min="100" data-max="600" data-step="5" id="cholField">
+            <div class="field__row"><label>Холестерин</label><span class="field__value"><b class="num-out"></b> мг/дл</span></div>
+            <input type="range" aria-label="Холестерин">
+            <div class="field__row" style="margin-top:6px">
+              <span class="field__hint" id="cholHint"></span>
+              <label class="unknown"><input type="checkbox" id="cholUnknown"> не виміряно</label>
+            </div>
+          </div>
+
+          <div class="field" data-num="MaxHR" data-min="60" data-max="202" data-step="1">
+            <div class="field__row"><label>Максимальна ЧСС</label><span class="field__value"><b class="num-out"></b> уд/хв</span></div>
+            <input type="range" aria-label="Максимальна ЧСС">
+            <div class="field__hint" id="hrHint"></div>
+          </div>
+
+          <div class="field" data-num="Oldpeak" data-min="-2" data-max="6" data-step="0.1">
+            <div class="field__row"><label>Депресія ST (Oldpeak)</label><span class="field__value"><b class="num-out"></b> мм</span></div>
+            <input type="range" aria-label="Депресія ST">
+          </div>
+
+          <fieldset>
+            <legend>Нахил сегмента ST при навантаженні</legend>
+            <div class="segmented" data-cat="ST_Slope">
+              <button type="button" data-value="Up">Висхідний</button>
+              <button type="button" data-value="Flat">Плаский</button>
+              <button type="button" data-value="Down">Спадний</button>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>ЕКГ у спокої</legend>
+            <div class="segmented" data-cat="RestingECG">
+              <button type="button" data-value="Normal">Норма</button>
+              <button type="button" data-value="ST">Зміни ST-T</button>
+              <button type="button" data-value="LVH">Гіпертрофія ЛШ</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="toggles">
+            <legend>Інші ознаки</legend>
+            <label class="switch"><input type="checkbox" name="ExerciseAngina"><span class="switch__ui"></span>Стенокардія при навантаженні</label>
+            <label class="switch"><input type="checkbox" name="FastingBS"><span class="switch__ui"></span>Цукор натще &gt; 120 мг/дл</label>
+          </fieldset>
+
+          <button type="button" class="btn btn--primary" id="saveScenario">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            Додати до порівняння
+          </button>
+          <div class="form__error" id="formError" hidden></div>
+        </form>
+
+        <div class="calc__main">
+          <div class="card hero">
+            <div class="hero__top">
+              <div>
+                <div class="eyebrow">Імовірність хвороби серця</div>
+                <div class="hero__price" id="heroProb">—</div>
+                <div style="margin-top:8px" id="heroBadge"></div>
+              </div>
+              <div class="hero__stats">
+                <div class="mini"><span class="mini__label">Базовий ризик у вибірці</span><span class="mini__value" id="heroBase">—</span></div>
+                <div class="mini"><span class="mini__label">Поріг скринінгу</span><span class="mini__value" id="heroThr">—</span></div>
+              </div>
+            </div>
+            <div class="gauge" aria-label="Шкала ризику">
+              <div class="gauge__wrap">
+                <div class="gauge__track"><div class="gauge__zone low" id="zLow"></div><div class="gauge__zone mid" id="zMid"></div><div class="gauge__zone high" id="zHigh"></div></div>
+                <div class="gauge__thr" id="gThr"></div>
+                <div class="gauge__marker" id="gMarker"></div>
+              </div>
+              <div class="gauge__axis"><span style="left:0">0%</span><span id="gThrLabel"></span><span style="left:70%">70%</span><span style="left:100%">100%</span></div>
+            </div>
+            <div class="decision" id="decision">&nbsp;</div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="chart-card__head">
+              <div><h3>Чому такий результат</h3><p>SHAP-внески показників: червоне підвищує ризик, синє знижує. Базовий ризик + сума внесків = прогноз.</p></div>
+            </div>
+            <div class="chart-box chart-box--tall"><canvas id="chShap"></canvas></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card chart-card">
+              <div class="chart-card__head">
+                <div><h3>Що, якщо змінити показник</h3><p>Решта показників — як у формі. Пунктир — поріг скринінгу.</p></div>
+                <div class="segmented segmented--sm" id="numSel">
+                  <button type="button" data-value="Age" class="is-active">Вік</button>
+                  <button type="button" data-value="MaxHR">ЧСС</button>
+                  <button type="button" data-value="RestingBP">Тиск</button>
+                  <button type="button" data-value="Cholesterol">Холестерин</button>
+                  <button type="button" data-value="Oldpeak">Oldpeak</button>
+                </div>
+              </div>
+              <div class="chart-box"><canvas id="chNum"></canvas></div>
+            </div>
+            <div class="card chart-card">
+              <div class="chart-card__head">
+                <div><h3>Що, якщо змінити ознаку</h3><p>Поточне значення виділено.</p></div>
+                <div class="segmented segmented--sm" id="catSel">
+                  <button type="button" data-value="ChestPainType" class="is-active">Біль</button>
+                  <button type="button" data-value="ST_Slope">Нахил ST</button>
+                  <button type="button" data-value="ExerciseAngina">Стенокардія</button>
+                  <button type="button" data-value="RestingECG">ЕКГ</button>
+                  <button type="button" data-value="Sex">Стать</button>
+                  <button type="button" data-value="FastingBS">Цукор</button>
+                </div>
+              </div>
+              <div class="chart-box"><canvas id="chCat"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="chart-card__head">
+              <div><h3>Пацієнт серед тестової вибірки</h3><p>Прогнози моделі для 184 пацієнтів, яких вона не бачила під час навчання; вертикальна лінія — поточний пацієнт.</p></div>
+            </div>
+            <div class="chart-box"><canvas id="chPop"></canvas></div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="chart-card__head">
+              <div><h3>Порівняння сценаріїв</h3><p>Збережіть кілька варіантів кнопкою «Додати до порівняння».</p></div>
+              <button type="button" class="btn btn--ghost" id="clearScenarios">Очистити</button>
+            </div>
+            <div class="empty" id="scenarioEmpty">Поки що немає збережених сценаріїв.</div>
+            <div class="chart-box chart-box--short" id="scenarioChartBox" hidden><canvas id="chScenarios"></canvas></div>
+            <div class="table-wrap" id="scenarioTableWrap" hidden>
+              <table class="table" id="scenarioTable">
+                <thead><tr><th>#</th><th>Вік / стать</th><th>Біль</th><th>Тиск / хол.</th><th>ЧСС / Oldpeak</th><th>ST</th><th class="num">Ризик</th><th>Рівень</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= АНАЛІЗ ДАНИХ ================= -->
+    <section class="panel" id="tab-data" role="tabpanel">
+      <div class="section-head">
+        <h2>Розвідувальний аналіз даних</h2>
+        <p>Датасет <b>Heart Failure Prediction</b> (Kaggle, fedesoriano): 918 пацієнтів із п'яти клінічних наборів (Клівленд, Угорщина, Швейцарія, Лонг-Біч, Статлог). Графіки побудовані з результатів ноутбука.</p>
+      </div>
+      <div class="kpis" id="dataKpis"></div>
+      <div class="grid-2">
+        <div class="card chart-card">
+          <div class="chart-card__head">
+            <div><h3>Розподіл показника за класом</h3><p>Синій — без хвороби, помаранчевий — з хворобою серця.</p></div>
+            <select class="select" id="histSel" aria-label="Показник"></select>
+          </div>
+          <div class="chart-box"><canvas id="chHist"></canvas></div>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-card__head">
+            <div><h3>Частка хворих за ознакою</h3><p>Підпис під стовпцем — кількість пацієнтів.</p></div>
+            <select class="select" id="rateSel" aria-label="Ознака"></select>
+          </div>
+          <div class="chart-box"><canvas id="chRate"></canvas></div>
+        </div>
+      </div>
+      <div class="card chart-card">
+        <div class="chart-card__head"><div><h3>Кореляція ознак із наявністю хвороби</h3><p>Коефіцієнт Пірсона після інженерії ознак; синій — пов'язано з хворобою, червоний — з її відсутністю.</p></div></div>
+        <div class="chart-box" style="height:560px"><canvas id="chCorr"></canvas></div>
+      </div>
+    </section>
+
+    <!-- ================= ЯКІСТЬ МОДЕЛІ ================= -->
+    <section class="panel" id="tab-model" role="tabpanel">
+      <div class="section-head">
+        <h2>Якість моделі</h2>
+        <p id="modelIntro"></p>
+      </div>
+      <div class="kpis" id="modelKpis"></div>
+      <div class="grid-2">
+        <div class="card chart-card">
+          <div class="chart-card__head"><div><h3>ROC-криві на тестовій вибірці</h3><p>Обрана модель — синя; пунктир — випадкове вгадування.</p></div></div>
+          <div class="chart-box chart-box--tall"><canvas id="chRoc"></canvas></div>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-card__head"><div><h3>Вибір порогу: чутливість vs специфічність</h3><p id="thrNote"></p></div></div>
+          <div class="chart-box chart-box--tall"><canvas id="chThr"></canvas></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card chart-card">
+          <div class="chart-card__head"><div><h3>Матриця помилок (тест)</h3><p id="cmNote"></p></div></div>
+          <div class="cm" id="cm"></div>
+          <div class="cm-note" id="cmText"></div>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-card__head"><div><h3>Калібрування ймовірностей</h3><p>Чи збігається прогнозований ризик із фактичною часткою хворих.</p></div></div>
+          <div class="chart-box"><canvas id="chCal"></canvas></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card chart-card">
+          <div class="chart-card__head">
+            <div><h3>Порівняння моделей</h3><p>Обрана модель — синя; бейзлайни — сірі.</p></div>
+            <div class="segmented segmented--sm" id="metricSel">
+              <button type="button" data-value="cv:CV ROC-AUC" class="is-active">CV ROC-AUC</button>
+              <button type="button" data-value="test:ROC-AUC">Тест ROC-AUC</button>
+              <button type="button" data-value="test:Brier">Brier</button>
+            </div>
+          </div>
+          <div class="chart-box chart-box--tall"><canvas id="chModels"></canvas></div>
+        </div>
+        <div class="card chart-card">
+          <div class="chart-card__head">
+            <div><h3>Що найбільше впливає на прогноз (SHAP)</h3><p>Середній |SHAP| на тесті, у відсоткових пунктах ризику.</p></div>
+            <div class="segmented segmented--sm" id="shapSel">
+              <button type="button" data-value="grouped" class="is-active">Показники</button>
+              <button type="button" data-value="features">Усі ознаки</button>
+            </div>
+          </div>
+          <div class="chart-box chart-box--tall"><canvas id="chShapG"></canvas></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="chart-card__head"><div><h3>Метрики моделей на тестовій вибірці (поріг 0.5)</h3></div></div>
+        <div class="table-wrap"><table class="table" id="metricsTable"></table></div>
+      </div>
+      <div class="note" id="ethicsNote"></div>
+    </section>
+
+    <!-- ================= API ================= -->
+    <section class="panel" id="tab-api" role="tabpanel">
+      <div class="section-head">
+        <h2>REST API</h2>
+        <p>Інтерфейс вище працює через ці ж ендпоінти. Їх можна викликати з Postman, <code>requests.http</code> або curl.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <table class="table endpoints">
+            <tbody>
+              <tr><td><span class="method get">GET</span></td><td><code>/health</code></td><td>стан сервісу</td></tr>
+              <tr><td><span class="method get">GET</span></td><td><code>/model/info</code></td><td>модель, поріг, клінічні метрики</td></tr>
+              <tr><td><span class="method get">GET</span></td><td><code>/api/dashboard</code></td><td>дані для графіків</td></tr>
+              <tr><td><span class="method post">POST</span></td><td><code>/predict/risk</code></td><td>ризик, рівень, скринінг, SHAP-пояснення</td></tr>
+              <tr><td><span class="method post">POST</span></td><td><code>/predict/whatif</code></td><td>аналіз «що, якщо»</td></tr>
+            </tbody>
+          </table>
+          <pre class="code">curl -X POST http://localhost:5000/predict/risk \
+  -H "Content-Type: application/json" \
+  -d @sample_request.json</pre>
+          <p class="cm-note">Поле <code>Cholesterol</code> може бути <code>null</code>, якщо холестерин не виміряно.</p>
+        </div>
+        <div class="card">
+          <div class="chart-card__head">
+            <div><h3>Спробувати запит</h3><p>Тіло заповнене поточними показниками з вкладки «Оцінка ризику».</p></div>
+            <div class="segmented segmented--sm" id="apiSel">
+              <button type="button" data-value="/predict/risk" class="is-active">/predict/risk</button>
+              <button type="button" data-value="/model/info">/model/info</button>
+            </div>
+          </div>
+          <textarea class="code code--edit" id="apiBody" spellcheck="false" aria-label="Тіло запиту"></textarea>
+          <div class="api-actions">
+            <button type="button" class="btn btn--primary" id="apiSend">Надіслати</button>
+            <span class="status" id="apiStatus"></span>
+          </div>
+          <pre class="code" id="apiOut">Відповідь з'явиться тут</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">Heart Failure Prediction · scikit-learn · XGBoost · LightGBM · SHAP · Flask</footer>
+  <div class="tooltip-toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
